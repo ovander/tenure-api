@@ -53,7 +53,8 @@
         "key": "diagnostics",
         "done": false,
         "asset_id": "a1",
-        "ref": "erp"
+        "ref": "lease/diagnostic-missing",
+        "diagnostic": "erp"
       },
       {
         "key": "lease",

@@ -38,7 +38,7 @@ func TestSetupItems(t *testing.T) {
 		{"profile", func(f *SetupFacts) { f.ProfileComplete = false }, ItemProfile, false, ""},
 		{"a diagnostic missing", func(f *SetupFacts) {
 			f.MissingDiagnostics = []BlockerOf{{Type: "lease/diagnostic-missing", AssetID: "A1", Ref: "dpe"}}
-		}, ItemDiagnostics, false, "dpe"},
+		}, ItemDiagnostics, false, "lease/diagnostic-missing"},
 		{"diagnostics without an asset", func(f *SetupFacts) { f.Assets = nil }, ItemDiagnostics, false, ""},
 		{"a draft with a generation blocker", func(f *SetupFacts) {
 			f.Drafts = []Draft{{ID: "L2", Generation: []BlockerOf{{Type: "lease/deposit-above-cap"}}}}
@@ -64,6 +64,11 @@ func TestSetupItems(t *testing.T) {
 		if !ok || it.Done != c.done || it.Ref != c.ref {
 			t.Errorf("%s: %+v (present %v), want done %v ref %q", c.name, it, ok, c.done, c.ref)
 		}
+	}
+	d := ready
+	d.MissingDiagnostics = []BlockerOf{{Type: "lease/diagnostic-expired", AssetID: "A1", Ref: "erp"}}
+	if it := keys(Setup(d))[ItemDiagnostics]; it.Ref != "lease/diagnostic-expired" || it.Diagnostic != "erp" || it.AssetID != "A1" {
+		t.Errorf("ref is the blocker's type, diagnostic its kind, as for the lease items: %+v", it)
 	}
 	v := Setup(ready)
 	if !v.Complete || v.Done != 9 || keys(v)[ItemBank].Done {

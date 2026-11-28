@@ -20981,6 +20981,17 @@
                 "asset_id": {
                     "type": "string"
                 },
+                "diagnostic": {
+                    "type": "string",
+                    "enum": [
+                        "dpe",
+                        "erp",
+                        "electricity",
+                        "gas",
+                        "lead",
+                        "asbestos"
+                    ]
+                },
                 "done": {
                     "type": "boolean"
                 },
@@ -21007,6 +21018,7 @@
                     "type": "boolean"
                 },
                 "ref": {
+                    "description": "Ref is the type of what is missing (a blocker's type); Diagnostic\nthe diagnostic kind it is about, for the diagnostics item.",
                     "type": "string"
                 }
             }

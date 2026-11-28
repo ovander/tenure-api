@@ -66,7 +66,10 @@ type Item struct {
 	Optional bool   `json:"optional,omitempty"`
 	LeaseID  string `json:"lease_id,omitempty"`
 	AssetID  string `json:"asset_id,omitempty"`
-	Ref      string `json:"ref,omitempty"`
+	// Ref is the type of what is missing (a blocker's type); Diagnostic
+	// the diagnostic kind it is about, for the diagnostics item.
+	Ref        string `json:"ref,omitempty"`
+	Diagnostic string `json:"diagnostic,omitempty" enums:"dpe,erp,electricity,gas,lead,asbestos"`
 }
 
 // SetupView is the getting-started checklist and its progress: the
@@ -110,7 +113,8 @@ func Setup(f SetupFacts) SetupView {
 	item(ItemAsset, len(f.Assets) > 0)
 	it := item(ItemDiagnostics, len(f.Assets) > 0 && len(f.MissingDiagnostics) == 0)
 	if len(f.MissingDiagnostics) > 0 {
-		it.AssetID, it.Ref = f.MissingDiagnostics[0].AssetID, f.MissingDiagnostics[0].Ref
+		b := f.MissingDiagnostics[0]
+		it.AssetID, it.Ref, it.Diagnostic = b.AssetID, b.Type, b.Ref
 	}
 	item(ItemLease, f.Leases > 0)
 	draftItem := func(key string, activation bool, keep func(string) bool) {
