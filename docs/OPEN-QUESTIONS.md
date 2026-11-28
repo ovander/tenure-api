@@ -2371,7 +2371,7 @@ out the onboarding checklist and the « next step » cards, and its anomalies do
 things the old S01 to-dos did: a draft lease blocked before its contract or activation, a
 warning on a running lease, a payment not applied. RENT-FE-001 §4c specifies them. Provisional:
 - **Three anomalies added to the cockpit**:
-  - `lease_blocked` (to act), for a draft starting within `overview.draft_start_days`
+  - `lease_blocked` (to act), for a draft starting within `overview.setup`'s `draft_start_days`
     (30, decided) or already past its start. A draft far in the future is the hub's next
     step, not the month's anomaly;
   - `payment_unmatched` (to act), as soon as an amount is left;
@@ -2392,4 +2392,19 @@ warning on a running lease, a payment not applied. RENT-FE-001 §4c specifies th
   1. the checklist's items and order as specified, the bank optional;
   2. a blocked draft reaches the cockpit 30 days before its start;
   3. no e-mail summary of the cockpit: the cockpit is read in the app only.
+- **Readings taken in slice (a2) (#280)**, the conservative way:
+  - the threshold is a key of its own, `overview.setup`, so the seeded value of
+    `overview.cockpit` does not move;
+  - `lease_blocked` names the first generation blocker, else the first activation blocker. A
+    lease's warnings are dated today, since a warning has no start of its own;
+  - the checklist's lease items (ready, contract, entry inventory) are done only once a lease
+    exists and no draft has what they check. The SCI's register is complete when the parts held
+    today make up a capital that is filled in;
+  - a draft's next steps leave out `lease_blocked`, which says what its blockers already say. An
+    ended lease's leave out `deposit_deadline`, which `deposit_settle` already says. It closes
+    only once nothing is left;
+  - an asset's next steps are its diagnostic blockers (an expired one only while it is not let,
+    since the cockpit's `diagnostic_expiring` covers a let asset), its regularisations, a lease
+    to create while no running lease covers it, and its layout while a draft lease of it has
+    none.
 
