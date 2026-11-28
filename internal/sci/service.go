@@ -475,3 +475,25 @@ func (s Service) RecordMovement(ctx context.Context, p *auth.Principal, requestI
 	})
 	return out, err
 }
+
+// RegisterCompleteInTx reports, inside the caller's scoped transaction,
+// whether the SCI's register of associates makes up its capital on the day:
+// the parts held then add up to the capital parts (the rule of
+// sci/register-incomplete). ok is false when the scope is not an SCI's; it
+// reads for any role and writes nothing (the getting-started checklist).
+func (s Service) RegisterCompleteInTx(ctx context.Context, owner uuid.UUID, day period.Date) (complete, ok bool, err error) {
+	capital, ok, err := s.Repo.Capital(ctx, owner)
+	if err != nil || !ok {
+		return false, ok, err
+	}
+	rows, err := s.Repo.Holdings(ctx)
+	if err != nil {
+		return false, true, err
+	}
+	hs := make([]Holding, len(rows))
+	for i, h := range rows {
+		hs[i] = holdingOf(h)
+	}
+	_, held := PartsOn(hs, day)
+	return capital > 0 && held == capital, true, nil
+}

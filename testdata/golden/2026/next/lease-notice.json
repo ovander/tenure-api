@@ -1,0 +1,73 @@
+{
+  "case": "lease-notice",
+  "description": "A lease under notice to 31 December, its exit not planned, a rent call overdue and a surety expired; its next date is the end of the notice.",
+  "facts": {
+    "today": "2026-11-15",
+    "lease": {
+      "id": "l1",
+      "asset_id": "a1",
+      "state": "notice",
+      "end_on": "2026-12-31"
+    },
+    "anomalies": [
+      {
+        "kind": "payment_overdue",
+        "severity": "to_act",
+        "lease_id": "l1",
+        "asset_id": "a1",
+        "document_id": "c1",
+        "amount_cents": 75000,
+        "since": "2026-11-05",
+        "days": 10
+      },
+      {
+        "kind": "lease_warning",
+        "severity": "to_watch",
+        "lease_id": "l1",
+        "asset_id": "a1",
+        "ref": "guarantee/surety-expired",
+        "since": "2026-11-15",
+        "days": 0
+      }
+    ],
+    "next_date": {
+      "on": "2026-12-31",
+      "kind": "notice_end"
+    }
+  },
+  "expected": {
+    "actions": [
+      {
+        "kind": "exit_inventory",
+        "severity": "to_act",
+        "lease_id": "l1",
+        "asset_id": "a1",
+        "since": "2026-12-31",
+        "days": -46
+      },
+      {
+        "kind": "payment_overdue",
+        "severity": "to_act",
+        "lease_id": "l1",
+        "asset_id": "a1",
+        "document_id": "c1",
+        "amount_cents": 75000,
+        "since": "2026-11-05",
+        "days": 10
+      },
+      {
+        "kind": "lease_warning",
+        "severity": "to_watch",
+        "lease_id": "l1",
+        "asset_id": "a1",
+        "ref": "guarantee/surety-expired",
+        "since": "2026-11-15",
+        "days": 0
+      }
+    ],
+    "next_date": {
+      "on": "2026-12-31",
+      "kind": "notice_end"
+    }
+  }
+}

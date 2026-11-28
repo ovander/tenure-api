@@ -184,3 +184,117 @@ func (Repository) ActiveWithoutEntry(ctx context.Context) ([]LeaseRow, error) {
 		ORDER BY l.start_on, l.id`).Scan(&rows).Error
 	return rows, err
 }
+
+// LeaseState is a lease's state and dates.
+type LeaseState struct {
+	ID      uuid.UUID
+	State   string
+	StartOn time.Time
+	EndOn   *time.Time
+}
+
+// Leases returns the scope's leases in the given states, by start.
+func (Repository) Leases(ctx context.Context, states ...string) ([]LeaseState, error) {
+	t, err := db.Tx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rows []LeaseState
+	err = t.Raw(`SELECT id, state, start_on, end_on FROM leases WHERE state IN ? ORDER BY start_on, id`, states).Scan(&rows).Error
+	return rows, err
+}
+
+// PaymentRow is a payment and what is left of it once applied to rent calls.
+type PaymentRow struct {
+	ID        uuid.UUID
+	LeaseID   uuid.UUID
+	PaidOn    time.Time
+	LeftCents int64
+}
+
+// Unapplied returns the payments with an amount not applied to any rent
+// call, oldest first.
+func (Repository) Unapplied(ctx context.Context) ([]PaymentRow, error) {
+	t, err := db.Tx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rows []PaymentRow
+	err = t.Raw(`SELECT p.id, p.lease_id, p.paid_on,
+		p.amount_cents - coalesce((SELECT sum(m.amount_cents) FROM payment_matches m WHERE m.payment_id = p.id), 0) AS left_cents
+		FROM payments p
+		WHERE p.amount_cents > coalesce((SELECT sum(m.amount_cents) FROM payment_matches m WHERE m.payment_id = p.id), 0)
+		ORDER BY p.paid_on, p.id`).Scan(&rows).Error
+	return rows, err
+}
+
+// SetupCounts is what the getting-started checklist counts in the scope.
+type SetupCounts struct {
+	LegalName    string
+	Address      string
+	Leases       int
+	Activated    int
+	RentCalls    int
+	BankAccounts int
+}
+
+// Setup returns the owner's profile and the scope's counts.
+func (Repository) Setup(ctx context.Context, owner uuid.UUID) (SetupCounts, error) {
+	t, err := db.Tx(ctx)
+	if err != nil {
+		return SetupCounts{}, err
+	}
+	var rows []SetupCounts
+	err = t.Raw(`SELECT o.legal_name, o.address,
+		(SELECT count(*) FROM leases l WHERE EXISTS (SELECT 1 FROM lease_tenants lt WHERE lt.lease_id = l.id)) AS leases,
+		(SELECT count(*) FROM leases l WHERE l.state <> 'draft') AS activated,
+		(SELECT count(*) FROM billing_documents d WHERE d.kind = 'rent_call') AS rent_calls,
+		(SELECT count(*) FROM bank_accounts) AS bank_accounts
+		FROM owners o WHERE o.id = ?`, owner).Scan(&rows).Error
+	if err != nil || len(rows) == 0 {
+		return SetupCounts{}, err
+	}
+	return rows[0], nil
+}
+
+// AssetsWithoutLayout returns, of the given assets, those without a layout.
+func (Repository) AssetsWithoutLayout(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
+	out := map[uuid.UUID]bool{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	t, err := db.Tx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rows []uuid.UUID
+	if err := t.Raw(`SELECT a.id FROM assets a WHERE a.id IN ? AND NOT EXISTS (SELECT 1 FROM asset_layouts l WHERE l.asset_id = a.id)`, ids).
+		Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, id := range rows {
+		out[id] = true
+	}
+	return out, nil
+}
+
+// LeaseAssetIDs returns every asset of each lease.
+func (Repository) LeaseAssetIDs(ctx context.Context) (map[uuid.UUID][]uuid.UUID, error) {
+	t, err := db.Tx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rows []struct {
+		LeaseID uuid.UUID
+		AssetID uuid.UUID
+	}
+	if err := t.Raw(`SELECT la.lease_id, la.asset_id FROM lease_assets la JOIN assets a ON a.id = la.asset_id
+		ORDER BY la.lease_id, (a.kind = 'box'), a.id`).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	out := map[uuid.UUID][]uuid.UUID{}
+	for _, r := range rows {
+		out[r.LeaseID] = append(out[r.LeaseID], r.AssetID)
+	}
+	return out, nil
+}

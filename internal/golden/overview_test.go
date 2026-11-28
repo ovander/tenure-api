@@ -60,6 +60,11 @@ func TestOverviewGolden(t *testing.T) {
 				t.Fatal(err)
 			}
 			c.Facts.Bank.AlertDays = b.UnmatchedAlertDays
+			u, err := ps.OverviewSetup(c.Facts.Today)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.Facts.DraftStartDays = u.DraftStartDays
 			steps := overview.Steps(c.Facts)
 			got, err := json.MarshalIndent(overviewResult{UpToDate: overview.UpToDate(steps), Steps: steps, Anomalies: overview.Anomalies(c.Facts)}, "  ", "  ")
 			if err != nil {

@@ -1,0 +1,104 @@
+{
+  "case": "first-lease-in-progress",
+  "description": "A new owner: profile filled, one apartment whose ERP is missing, one draft lease whose deposit is above the cap and whose contract is not generated yet. No bank account. Three items done of nine.",
+  "facts": {
+    "profile_complete": true,
+    "assets": [
+      "a1"
+    ],
+    "missing_diagnostics": [
+      {
+        "type": "lease/diagnostic-missing",
+        "asset_id": "a1",
+        "ref": "erp"
+      }
+    ],
+    "leases": 1,
+    "drafts": [
+      {
+        "id": "l1",
+        "asset_id": "a1",
+        "generation": [
+          {
+            "type": "lease/diagnostic-missing",
+            "asset_id": "a1",
+            "ref": "erp"
+          },
+          {
+            "type": "lease/deposit-above-cap"
+          }
+        ],
+        "activation": [
+          {
+            "type": "lease/contract-missing"
+          },
+          {
+            "type": "lease/entry-inventory-missing"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "items": [
+      {
+        "key": "profile",
+        "done": true
+      },
+      {
+        "key": "asset",
+        "done": true
+      },
+      {
+        "key": "diagnostics",
+        "done": false,
+        "asset_id": "a1",
+        "ref": "lease/diagnostic-missing",
+        "diagnostic": "erp"
+      },
+      {
+        "key": "lease",
+        "done": true
+      },
+      {
+        "key": "ready",
+        "done": false,
+        "lease_id": "l1",
+        "asset_id": "a1",
+        "ref": "lease/diagnostic-missing"
+      },
+      {
+        "key": "contract",
+        "done": false,
+        "lease_id": "l1",
+        "asset_id": "a1",
+        "ref": "lease/contract-missing"
+      },
+      {
+        "key": "entry_inventory",
+        "done": false,
+        "lease_id": "l1",
+        "asset_id": "a1",
+        "ref": "lease/entry-inventory-missing"
+      },
+      {
+        "key": "activation",
+        "done": false,
+        "lease_id": "l1",
+        "asset_id": "a1"
+      },
+      {
+        "key": "rent_call",
+        "done": false
+      },
+      {
+        "key": "bank",
+        "done": false,
+        "optional": true
+      }
+    ],
+    "done": 3,
+    "required": 9,
+    "complete": false
+  }
+}

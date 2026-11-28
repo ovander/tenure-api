@@ -13,10 +13,13 @@ import (
 	"github.com/ovander/tenure-api/internal/db"
 	"github.com/ovander/tenure-api/internal/invariant"
 	"github.com/ovander/tenure-api/internal/jobs"
+	"github.com/ovander/tenure-api/internal/lease"
 	"github.com/ovander/tenure-api/internal/money"
 	"github.com/ovander/tenure-api/internal/params"
 	"github.com/ovander/tenure-api/internal/payment"
 	"github.com/ovander/tenure-api/internal/period"
+	"github.com/ovander/tenure-api/internal/portfolio"
+	"github.com/ovander/tenure-api/internal/sci"
 )
 
 // Service serves the month cockpit. It only reads: no write, no lock, no
@@ -29,6 +32,9 @@ type Service struct {
 	Payments    payment.Repository
 	Calendar    calendar.Repository
 	Params      params.Repository
+	Lease       lease.Service
+	Portfolio   portfolio.Service
+	SCI         sci.Service
 	Now         func() time.Time
 }
 
@@ -65,8 +71,9 @@ func (s Service) Month(ctx context.Context, p *auth.Principal, requestID string,
 		f.Period = *per
 	}
 	owner := p.Active.OwnerID
-	err := s.DB.InScope(ctx, p.DBScope(requestID), func(ctx context.Context) error {
-		return s.facts(ctx, &f, owner)
+	sc := p.DBScope(requestID)
+	err := s.DB.InScope(ctx, sc, func(ctx context.Context) error {
+		return s.facts(ctx, sc, &f, owner)
 	})
 	if err != nil {
 		return View{}, err
@@ -83,7 +90,7 @@ func str(id uuid.UUID) string {
 }
 
 // facts reads everything Steps and Anomalies need, inside the scope.
-func (s Service) facts(ctx context.Context, f *Facts, owner uuid.UUID) error {
+func (s Service) facts(ctx context.Context, sc db.Scope, f *Facts, owner uuid.UUID) error {
 	ps, err := s.Params.Load(ctx)
 	if err != nil {
 		return err
@@ -91,6 +98,11 @@ func (s Service) facts(ctx context.Context, f *Facts, owner uuid.UUID) error {
 	if f.Thresholds, err = ps.Overview(f.Today); err != nil {
 		return err
 	}
+	setupRule, err := ps.OverviewSetup(f.Today)
+	if err != nil {
+		return err
+	}
+	f.DraftStartDays = setupRule.DraftStartDays
 	bankRule, err := ps.Bank(f.Today)
 	if err != nil {
 		return err
@@ -214,6 +226,34 @@ func (s Service) facts(ctx context.Context, f *Facts, owner uuid.UUID) error {
 	}
 	for _, l := range missing {
 		f.MissingInventory = append(f.MissingInventory, Dated{LeaseID: l.ID.String(), AssetID: str(assets[l.ID]), On: period.FromTime(l.StartOn)})
+	}
+	// Blocked drafts and running leases' warnings: the lease's blockers.
+	ls, err := s.Repo.Leases(ctx, "draft", "active", "notice")
+	if err != nil {
+		return err
+	}
+	for _, l := range ls {
+		b, err := s.Lease.BlockersInTx(ctx, sc, l.ID)
+		if err != nil {
+			return err
+		}
+		if l.State == "draft" {
+			if first := append(b.Generation, b.Activation...); len(first) > 0 {
+				f.Blocked = append(f.Blocked, Dated{LeaseID: l.ID.String(), AssetID: str(assets[l.ID]), Ref: first[0].Type, On: period.FromTime(l.StartOn)})
+			}
+			continue
+		}
+		for _, w := range b.Warnings {
+			f.Warnings = append(f.Warnings, Dated{LeaseID: l.ID.String(), AssetID: str(assets[l.ID]), Ref: w.Type, On: f.Today})
+		}
+	}
+	pays, err := s.Repo.Unapplied(ctx)
+	if err != nil {
+		return err
+	}
+	for _, p := range pays {
+		f.Unapplied = append(f.Unapplied, Payment{ID: p.ID.String(), LeaseID: p.LeaseID.String(), AssetID: str(assets[p.LeaseID]),
+			PaidOn: period.FromTime(p.PaidOn), LeftCents: money.Cents(p.LeftCents)})
 	}
 	// Diagnostics of let assets and deposit deadlines: the calendar's rules.
 	cf, err := s.Calendar.Facts(ctx)

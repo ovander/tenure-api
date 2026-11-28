@@ -235,6 +235,15 @@
       "source_url": "https://www.legifrance.gouv.fr/loda/id/JORFTEXT000000509310/"
     },
     {
+      "key": "overview.setup",
+      "effective_from": "2024-01-01",
+      "value": {
+        "draft_start_days": 30
+      },
+      "source": "RENT-FE-001 §4c, Q-140 : un bail en brouillon bloqué apparaît au cockpit trente jours avant son début ; règle de gestion, sans base légale, validée par le propriétaire le 2026-11-28",
+      "source_url": "https://www.legifrance.gouv.fr/loda/id/JORFTEXT000000509310/"
+    },
+    {
       "key": "bank.matching",
       "effective_from": "2024-01-01",
       "value": {

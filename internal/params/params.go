@@ -70,6 +70,9 @@ const (
 	// KeyOverview is the thresholds of the month cockpit (RENT-FE-001 §4b,
 	// Q-139).
 	KeyOverview = "overview.cockpit"
+	// KeyOverviewSetup is when a blocked draft lease reaches the cockpit
+	// (RENT-FE-001 §4c, Q-140).
+	KeyOverviewSetup = "overview.setup"
 	// KeyBankMatching is how bank credits are matched to rent (Q-124).
 	KeyBankMatching = "bank.matching"
 	// KeyBankCharges is how bank debits are matched to charges (Q-125).
@@ -617,6 +620,20 @@ type Overview struct {
 func (s Set) Overview(asOf period.Date) (Overview, error) {
 	var r Overview
 	err := s.Decode(KeyOverview, asOf, &r)
+	return r, err
+}
+
+// OverviewSetup is when a draft lease that its blockers stop reaches the
+// month cockpit: DraftStartDays before its start (RENT-FE-001 §4c, Q-140), a
+// business rule without a legal basis.
+type OverviewSetup struct {
+	DraftStartDays int `json:"draft_start_days"`
+}
+
+// OverviewSetup returns the rule effective on asOf.
+func (s Set) OverviewSetup(asOf period.Date) (OverviewSetup, error) {
+	var r OverviewSetup
+	err := s.Decode(KeyOverviewSetup, asOf, &r)
 	return r, err
 }
 

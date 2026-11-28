@@ -105,7 +105,7 @@ detects them; the app shows them as given.
 | `inventory_missing` | to act | an active lease without an issued entry inventory |
 | `diagnostic_expiring` | to watch | a diagnostic of a let asset expires (its `expires_on`) within `overview.expiring_days`, or has expired |
 | `deposit_deadline` | to watch | a deposit to return by its legal date, from the calendar |
-| `lease_blocked` | to act | a draft lease starting within `overview.draft_start_days` (or already past its start) that the blockers stop before its contract or its activation (`ref`: the first blocker's type; §4c) |
+| `lease_blocked` | to act | a draft lease starting within `overview.setup`'s `draft_start_days` (or already past its start) that the blockers stop before its contract or its activation (`ref`: the first blocker's type; §4c) |
 | `payment_unmatched` | to act | a payment with an amount not applied to any rent call (`amount_cents`: what is left; §4c) |
 | `lease_warning` | to watch | a warning of a running lease (`GET /leases/{id}/blockers`), unless another anomaly already says it (`ref`: its type; §4c) |
 

@@ -166,6 +166,8 @@ func Routes(d Deps) []Route {
 		{"PUT", "/completions/{id}", GuardScopeOwnerW, false, h(d.Inventory.PutCompletion)},
 		{"GET", "/calendar", GuardScopeOwnerW, false, h(d.Calendar.Get)},
 		{"GET", "/overview/month", GuardScopeOwnerW, false, h(d.Overview.Month)},
+		{"GET", "/overview/setup", GuardScopeOwnerW, false, h(d.Overview.Setup)},
+		{"GET", "/overview/next", GuardScopeOwnerW, false, h(d.Overview.Next)},
 		{"GET", "/vetuste-grids", GuardScopeOwnerW, false, h(d.Inventory.GetGrids)},
 		{"POST", "/vetuste-grids", GuardScopeOwnerW, false, h(d.Inventory.PostGrid)},
 		{"PUT", "/vetuste-grids/{id}", GuardScopeOwnerW, false, h(d.Inventory.PutGrid)},
