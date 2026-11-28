@@ -109,18 +109,22 @@ func Setup(f SetupFacts) SetupView {
 		items = append(items, Item{Key: key, Done: done})
 		return &items[len(items)-1]
 	}
+	// The checklist is the first set-up: once a lease is activated and
+	// billed, a later asset or draft is the cockpit's (lease_blocked) and its
+	// hub's next steps, and the lease items stay done (Q-140).
+	started := f.Activated && f.RentCall
 	item(ItemProfile, f.ProfileComplete)
 	item(ItemAsset, len(f.Assets) > 0)
-	it := item(ItemDiagnostics, len(f.Assets) > 0 && len(f.MissingDiagnostics) == 0)
-	if len(f.MissingDiagnostics) > 0 {
+	it := item(ItemDiagnostics, started || (len(f.Assets) > 0 && len(f.MissingDiagnostics) == 0))
+	if !it.Done && len(f.MissingDiagnostics) > 0 {
 		b := f.MissingDiagnostics[0]
 		it.AssetID, it.Ref, it.Diagnostic = b.AssetID, b.Type, b.Ref
 	}
 	item(ItemLease, f.Leases > 0)
 	draftItem := func(key string, activation bool, keep func(string) bool) {
 		d, b, found := firstDraft(f.Drafts, activation, keep)
-		it := item(key, f.Leases > 0 && !found)
-		if found {
+		it := item(key, started || (f.Leases > 0 && !found))
+		if !it.Done && found {
 			it.LeaseID, it.AssetID, it.Ref = d.ID, d.AssetID, b.Type
 		}
 	}

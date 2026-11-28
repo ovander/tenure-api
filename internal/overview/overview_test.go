@@ -383,3 +383,13 @@ func TestAnomalyOrderAndFields(t *testing.T) {
 		t.Errorf("what each concerns: %+v %+v", got[0], got[1])
 	}
 }
+
+func TestBlockedDraftNamesItsDiagnostic(t *testing.T) {
+	f := base(t)
+	f.Blocked = []Dated{{LeaseID: "L2", AssetID: "A2", Ref: "lease/diagnostic-missing", Diagnostic: "erp", On: f.Today}}
+	for _, a := range Anomalies(f) {
+		if a.Kind == KindLeaseBlocked && (a.Diagnostic != "erp" || a.Ref != "lease/diagnostic-missing") {
+			t.Errorf("lease_blocked %+v", a)
+		}
+	}
+}

@@ -150,7 +150,10 @@ is not done: « Bien démarrer », a checklist with its progress (« 4 sur 9 »)
 | — | Bank (optional) | a bank account exists | Banque |
 
 An SCI's scope adds « Associés »: the register of associates is complete (the rule of
-`sci/register-incomplete`). The optional item never holds the checklist open. Once every
+`sci/register-incomplete`). The optional item never holds the checklist open. The checklist is
+the first set-up: once a lease is activated and a rent call issued, its lease items (diagnostics,
+ready, contract, entry inventory) stay done, and a later asset or draft is the cockpit's
+(`lease_blocked`) and its hub's next steps. Once every
 required item is done the checklist disappears for good (the API says so; nothing is stored);
 « Masquer » hides it before that for the tab's session only (the app keeps nothing durable in the
 browser), and S01 then offers « Revoir la mise en route » in its place. A co-owner and an
@@ -164,7 +167,7 @@ opening the screen read only.
 
 | On | State | Actions, in order |
 | --- | --- | --- |
-| Lease | draft | each generation blocker (in the blockers' order) → its screen; the contract to generate; its signed copy to upload; each activation blocker (entry inventory, guarantees' documents); « Activer » |
+| Lease | draft | each generation blocker (in the blockers' order) → its screen, a diagnostic one naming its diagnostic; the contract to generate; its signed copy to upload; each activation blocker (entry inventory, guarantees' documents); « Activer » last, to watch until nothing blocks it |
 | Lease | active | the cockpit's anomalies about this lease (same rules and order, §4b); its warnings; then its next calendar date (S16) as « À venir » |
 | Lease | notice | the exit inventory to plan before the end of the notice; the anomalies about this lease; the end of the notice |
 | Lease | ended | the deposit to settle by its legal date; the anomalies still open (arrears); « Clôturer » once nothing is left |
@@ -243,6 +246,7 @@ The app is a Vue 3 + TypeScript 6 single-page PWA built with Vite 8 in its own r
 | 2026-11-01 | 1.0 | FE-OD-01 to 03 decided (tabs, inline pdf.js viewer, tablet-only in phase 1); baseline for the phase 1 implementation plan |
 | 2026-11-01 | 1.1 | Login through tenure's Backend-for-Frontend: no OIDC client or token in the app, session cookie and CSRF token |
 | 2026-11-05 | 1.2 | Phase 2 CSP: `img-src` adds `blob:` and the bucket host for inventory photos (RENT-INV-001, INV-OD-12) |
+| 2026-11-28 | 1.6 | §4c after the browser test (Q-140): the checklist is the first set-up only; a draft's next steps always end with its activation; a diagnostic blocker names its diagnostic |
 | 2026-11-28 | 1.5 | §4c as built (tenure-web v0.34.0, Q-W46): « Masquer » hides the checklist for the tab's session, « Revoir la mise en route » is on S01 |
 | 2026-11-28 | 1.4 | Getting started on S01 and the « next step » card of the asset and lease hubs (§4c), served by `GET /overview/setup` and `GET /overview/next`; the cockpit adds `lease_blocked`, `payment_unmatched` and `lease_warning`, which the old to-dos listed (Q-140) |
 | 2026-11-28 | 1.3 | S01 becomes the month cockpit (§4b): the monthly cycle as five steps and the anomalies by severity, served by `GET /overview/month` (RENT-BE-001, Q-139) |

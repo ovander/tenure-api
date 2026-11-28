@@ -69,12 +69,14 @@ type NextFacts struct {
 // the exit, the deposit, the closing, a lease to create, a diagnostic, the
 // layout). Days counts from Since to today, as for an anomaly.
 type Action struct {
-	Kind        string      `json:"kind" enums:"blocker,contract_generate,contract_upload,activate,exit_inventory,deposit_settle,close,lease_create,diagnostic_missing,layout,rent_call_missing,payment_overdue,receipt_missing,irl_revision_due,regularisation_due,inventory_missing,diagnostic_expiring,deposit_deadline,lease_blocked,payment_unmatched,lease_warning"`
-	Severity    string      `json:"severity" enums:"blocking,to_act,to_watch"`
-	LeaseID     string      `json:"lease_id,omitempty"`
-	AssetID     string      `json:"asset_id,omitempty"`
-	DocumentID  string      `json:"document_id,omitempty"`
-	Ref         string      `json:"ref,omitempty"`
+	Kind       string `json:"kind" enums:"blocker,contract_generate,contract_upload,activate,exit_inventory,deposit_settle,close,lease_create,diagnostic_missing,layout,rent_call_missing,payment_overdue,receipt_missing,irl_revision_due,regularisation_due,inventory_missing,diagnostic_expiring,deposit_deadline,lease_blocked,payment_unmatched,lease_warning"`
+	Severity   string `json:"severity" enums:"blocking,to_act,to_watch"`
+	LeaseID    string `json:"lease_id,omitempty"`
+	AssetID    string `json:"asset_id,omitempty"`
+	DocumentID string `json:"document_id,omitempty"`
+	Ref        string `json:"ref,omitempty"`
+	// Diagnostic is the diagnostic kind a blocker is about.
+	Diagnostic  string      `json:"diagnostic,omitempty" enums:"dpe,erp,electricity,gas,lead,asbestos"`
 	AmountCents money.Cents `json:"amount_cents,omitempty"`
 	Since       period.Date `json:"since" swaggertype:"string" format:"date"`
 	Days        int         `json:"days"`
@@ -131,7 +133,7 @@ func Next(f NextFacts) NextView {
 			case typeContractNotSigned:
 				kind = ActContractUpload
 			}
-			return Anomaly{Kind: kind, Severity: SeverityToAct, LeaseID: l.ID, AssetID: asset, Ref: b.Type}
+			return Anomaly{Kind: kind, Severity: SeverityToAct, LeaseID: l.ID, AssetID: asset, Ref: b.Type, Diagnostic: b.Ref}
 		}
 		switch l.State {
 		case "draft":
@@ -141,9 +143,13 @@ func Next(f NextFacts) NextView {
 			for _, b := range l.Activation {
 				add(blocker(b))
 			}
-			if len(l.Generation)+len(l.Activation) == 0 {
-				add(Anomaly{Kind: ActActivate, Severity: SeverityToAct, LeaseID: l.ID, AssetID: l.AssetID})
+			// The activation closes the list (RENT-FE-001 §4c): to act once
+			// nothing blocks it, to watch until then.
+			act := Anomaly{Kind: ActActivate, Severity: SeverityToAct, LeaseID: l.ID, AssetID: l.AssetID}
+			if len(l.Generation)+len(l.Activation) > 0 {
+				act.Severity = SeverityToWatch
 			}
+			add(act)
 			// lease_blocked says the same as the blockers above.
 			about(mine(KindLeaseBlocked))
 		case "active":
@@ -176,7 +182,7 @@ func Next(f NextFacts) NextView {
 		seen := map[string]bool{}
 		for _, b := range a.Diagnostics {
 			seen[b.Ref] = true
-			add(Anomaly{Kind: ActDiagnosticMissing, Severity: SeverityToAct, AssetID: a.ID, Ref: b.Ref})
+			add(Anomaly{Kind: ActDiagnosticMissing, Severity: SeverityToAct, AssetID: a.ID, Ref: b.Ref, Diagnostic: b.Ref})
 		}
 		about(func(x Anomaly) bool {
 			return x.AssetID == a.ID && x.LeaseID == "" && (x.Kind == KindRegularisationDue ||

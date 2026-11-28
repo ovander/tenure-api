@@ -71,6 +71,14 @@
         "ref": "lease/entry-inventory-missing",
         "since": "2026-11-15",
         "days": 0
+      },
+      {
+        "kind": "activate",
+        "severity": "to_watch",
+        "lease_id": "l1",
+        "asset_id": "a1",
+        "since": "2026-11-15",
+        "days": 0
       }
     ]
   }

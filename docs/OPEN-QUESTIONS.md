@@ -2403,6 +2403,11 @@ warning on a running lease, a payment not applied. RENT-FE-001 §4c specifies th
   - a draft's next steps leave out `lease_blocked`, which says what its blockers already say. An
     ended lease's leave out `deposit_deadline`, which `deposit_settle` already says. It closes
     only once nothing is left;
+  - after the browser test (#284): the checklist describes the first set-up only. Once a lease
+    is activated and a rent call issued, its lease items stay done, and a later asset or draft
+    is the cockpit's `lease_blocked` and its hub's next steps; the checklist no longer comes
+    back. A draft's next steps always end with `activate` (to watch while something blocks it),
+    and a blocker about a diagnostic names it (`diagnostic`);
   - an asset's next steps are its diagnostic blockers (an expired one only while it is not let,
     since the cockpit's `diagnostic_expiring` covers a let asset), its regularisations, a lease
     to create while no running lease covers it, and its layout while a draft lease of it has

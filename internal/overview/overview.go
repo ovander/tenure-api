@@ -130,6 +130,7 @@ type Dated struct {
 	AssetID    string      `json:"asset_id,omitempty"`
 	DocumentID string      `json:"document_id,omitempty"`
 	Ref        string      `json:"ref,omitempty"`
+	Diagnostic string      `json:"diagnostic,omitempty"`
 	On         period.Date `json:"on"`
 }
 
@@ -190,12 +191,14 @@ type StepView struct {
 // the number of days from Since to today: positive once past, negative for a
 // day still to come (an expiry, a deadline).
 type Anomaly struct {
-	Kind        string      `json:"kind" enums:"rent_call_missing,job_failed,payment_overdue,bank_line_stale,receipt_missing,irl_revision_due,regularisation_due,inventory_missing,diagnostic_expiring,deposit_deadline,lease_blocked,payment_unmatched,lease_warning"`
-	Severity    string      `json:"severity" enums:"blocking,to_act,to_watch"`
-	LeaseID     string      `json:"lease_id,omitempty"`
-	AssetID     string      `json:"asset_id,omitempty"`
-	DocumentID  string      `json:"document_id,omitempty"`
-	Ref         string      `json:"ref,omitempty"`
+	Kind       string `json:"kind" enums:"rent_call_missing,job_failed,payment_overdue,bank_line_stale,receipt_missing,irl_revision_due,regularisation_due,inventory_missing,diagnostic_expiring,deposit_deadline,lease_blocked,payment_unmatched,lease_warning"`
+	Severity   string `json:"severity" enums:"blocking,to_act,to_watch"`
+	LeaseID    string `json:"lease_id,omitempty"`
+	AssetID    string `json:"asset_id,omitempty"`
+	DocumentID string `json:"document_id,omitempty"`
+	Ref        string `json:"ref,omitempty"`
+	// Diagnostic is the diagnostic kind a blocker is about (lease_blocked).
+	Diagnostic  string      `json:"diagnostic,omitempty" enums:"dpe,erp,electricity,gas,lead,asbestos"`
 	AmountCents money.Cents `json:"amount_cents,omitempty"`
 	Since       period.Date `json:"since" swaggertype:"string" format:"date"`
 	Days        int         `json:"days"`
@@ -451,7 +454,7 @@ func Anomalies(f Facts) []Anomaly {
 	dated := func(kind, severity string, items []Dated, keep func(Dated) bool) {
 		for _, d := range items {
 			if keep(d) {
-				add(Anomaly{Kind: kind, Severity: severity, LeaseID: d.LeaseID, AssetID: d.AssetID, DocumentID: d.DocumentID, Ref: d.Ref, Since: d.On})
+				add(Anomaly{Kind: kind, Severity: severity, LeaseID: d.LeaseID, AssetID: d.AssetID, DocumentID: d.DocumentID, Ref: d.Ref, Diagnostic: d.Diagnostic, Since: d.On})
 			}
 		}
 	}

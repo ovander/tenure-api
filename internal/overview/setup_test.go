@@ -27,7 +27,9 @@ func TestSetupEmptyScope(t *testing.T) {
 }
 
 func TestSetupItems(t *testing.T) {
-	ready := SetupFacts{ProfileComplete: true, Assets: []string{"A1"}, Leases: 1, Activated: true, RentCall: true}
+	// ready is a scope set up but for its first activation and rent call, so
+	// that the lease items still read the drafts.
+	ready := SetupFacts{ProfileComplete: true, Assets: []string{"A1"}, Leases: 1}
 	for _, c := range []struct {
 		name string
 		mod  func(*SetupFacts)
@@ -53,8 +55,16 @@ func TestSetupItems(t *testing.T) {
 			f.Drafts = []Draft{{ID: "L2", Activation: []BlockerOf{{Type: typeEntryMissing}}}}
 		}, ItemContract, true, ""},
 		{"no lease: the lease items are not done", func(f *SetupFacts) { f.Leases = 0 }, ItemReady, false, ""},
-		{"not activated", func(f *SetupFacts) { f.Activated = false; f.Drafts = []Draft{{ID: "L2"}} }, ItemActivation, false, ""},
-		{"no rent call", func(f *SetupFacts) { f.RentCall = false }, ItemRentCall, false, ""},
+		{"not activated", func(f *SetupFacts) { f.Drafts = []Draft{{ID: "L2"}} }, ItemActivation, false, ""},
+		{"no rent call", func(f *SetupFacts) {}, ItemRentCall, false, ""},
+		{"once started, a later draft leaves the lease items done", func(f *SetupFacts) {
+			f.Activated, f.RentCall = true, true
+			f.Drafts = []Draft{{ID: "L2", Generation: []BlockerOf{{Type: "lease/deposit-above-cap"}}, Activation: []BlockerOf{{Type: typeContractMissing}}}}
+		}, ItemReady, true, ""},
+		{"once started, a later asset's diagnostics leave the item done", func(f *SetupFacts) {
+			f.Activated, f.RentCall = true, true
+			f.MissingDiagnostics = []BlockerOf{{Type: "lease/diagnostic-missing", AssetID: "A2", Ref: "erp"}}
+		}, ItemDiagnostics, true, ""},
 		{"an SCI's register incomplete", func(f *SetupFacts) { f.SCI = true }, ItemAssociates, false, ""},
 		{"an SCI's register complete", func(f *SetupFacts) { f.SCI, f.Associates = true, true }, ItemAssociates, true, ""},
 	} {
@@ -70,11 +80,15 @@ func TestSetupItems(t *testing.T) {
 	if it := keys(Setup(d))[ItemDiagnostics]; it.Ref != "lease/diagnostic-expired" || it.Diagnostic != "erp" || it.AssetID != "A1" {
 		t.Errorf("ref is the blocker's type, diagnostic its kind, as for the lease items: %+v", it)
 	}
-	v := Setup(ready)
+	started := ready
+	started.Activated, started.RentCall = true, true
+	started.MissingDiagnostics = []BlockerOf{{Type: "lease/diagnostic-missing", AssetID: "A2", Ref: "erp"}}
+	started.Drafts = []Draft{{ID: "L2", Activation: []BlockerOf{{Type: typeEntryMissing}}}}
+	v := Setup(started)
 	if !v.Complete || v.Done != 9 || keys(v)[ItemBank].Done {
 		t.Errorf("complete without the optional bank: %+v", v)
 	}
-	sci := ready
+	sci := started
 	sci.SCI = true
 	if v := Setup(sci); v.Complete || v.Required != 10 {
 		t.Errorf("an SCI needs its register: %+v", v)

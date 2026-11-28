@@ -239,7 +239,8 @@ func (s Service) facts(ctx context.Context, sc db.Scope, f *Facts, owner uuid.UU
 		}
 		if l.State == "draft" {
 			if first := append(b.Generation, b.Activation...); len(first) > 0 {
-				f.Blocked = append(f.Blocked, Dated{LeaseID: l.ID.String(), AssetID: str(assets[l.ID]), Ref: first[0].Type, On: period.FromTime(l.StartOn)})
+				f.Blocked = append(f.Blocked, Dated{LeaseID: l.ID.String(), AssetID: str(assets[l.ID]), Ref: first[0].Type,
+					Diagnostic: first[0].Diagnostic, On: period.FromTime(l.StartOn)})
 			}
 			continue
 		}
