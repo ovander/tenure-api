@@ -332,32 +332,40 @@ func (s Service) Blockers(ctx context.Context, p *auth.Principal, requestID stri
 	}
 	var out BlockersView
 	err = s.DB.InScope(ctx, sc, func(ctx context.Context) error {
-		f, err := s.facts(ctx, sc, id, false)
-		if err != nil {
-			return err
-		}
-		var gen, act []*invariant.Error
-		if State(f.st.lease.State) == StateDraft {
-			if gen, err = s.generationBlockers(ctx, f); err != nil {
-				return err
-			}
-			if act, err = s.activationBlockers(ctx, f); err != nil {
-				return err
-			}
-		}
-		warn, err := s.warnings(f)
-		if err != nil {
-			return err
-		}
-		pending, err := s.completionWarning(ctx, id)
-		if err != nil {
-			return err
-		}
-		warn = append(warn, pending...)
-		out = BlockersView{Generation: blockers(gen), Activation: blockers(act), Warnings: blockers(warn)}
-		return nil
+		var err error
+		out, err = s.BlockersInTx(ctx, sc, id)
+		return err
 	})
 	return out, err
+}
+
+// BlockersInTx is Blockers inside the caller's scoped transaction, for any
+// role of the scope (the month cockpit and the next steps read it); it locks
+// and writes nothing.
+func (s Service) BlockersInTx(ctx context.Context, sc db.Scope, id uuid.UUID) (BlockersView, error) {
+	f, err := s.facts(ctx, sc, id, false)
+	if err != nil {
+		return BlockersView{}, err
+	}
+	var gen, act []*invariant.Error
+	if State(f.st.lease.State) == StateDraft {
+		if gen, err = s.generationBlockers(ctx, f); err != nil {
+			return BlockersView{}, err
+		}
+		if act, err = s.activationBlockers(ctx, f); err != nil {
+			return BlockersView{}, err
+		}
+	}
+	warn, err := s.warnings(f)
+	if err != nil {
+		return BlockersView{}, err
+	}
+	pending, err := s.completionWarning(ctx, id)
+	if err != nil {
+		return BlockersView{}, err
+	}
+	warn = append(warn, pending...)
+	return BlockersView{Generation: blockers(gen), Activation: blockers(act), Warnings: blockers(warn)}, nil
 }
 
 func assetLabel(a portfolio.AssetView) string {
