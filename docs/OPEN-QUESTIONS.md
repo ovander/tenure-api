@@ -2366,13 +2366,13 @@ S01 a cockpit of the monthly cycle, served by `GET /overview/month`. Provisional
   - a job run counts as failed as the scope sees it (`jobs.Visible`): a platform run only for
     this scope's unit or its own platform unit. Dry runs never count.
 
-**Q-140 Getting started, next steps, and the cockpit's gaps — Open (spec, #278).** Q-139 left
+**Q-140 Getting started, next steps, and the cockpit's gaps — Decided (owner, 2026-11-28; spec #278).** Q-139 left
 out the onboarding checklist and the « next step » cards, and its anomalies do not list three
 things the old S01 to-dos did: a draft lease blocked before its contract or activation, a
 warning on a running lease, a payment not applied. RENT-FE-001 §4c specifies them. Provisional:
 - **Three anomalies added to the cockpit**:
   - `lease_blocked` (to act), for a draft starting within `overview.draft_start_days`
-    (proposed: 30) or already past its start. A draft far in the future is the hub's next
+    (30, decided) or already past its start. A draft far in the future is the hub's next
     step, not the month's anomaly;
   - `payment_unmatched` (to act), as soon as an amount is left;
   - `lease_warning` (to watch), except a warning another anomaly already says (a diagnostic
@@ -2388,9 +2388,8 @@ warning on a running lease, a payment not applied. RENT-FE-001 §4c specifies th
   - (b) web: S01 with the cockpit and « Bien démarrer », the cards on S03 and S05,
     Playwright for each. Slice (b) of Q-139 waits for (a2), so the old to-dos go in one step
     and nothing they showed is lost.
-- **Questions for the owner**:
-  1. are the checklist's items and order right, and should the bank stay optional?
-  2. is 30 days before the start the right moment for a blocked draft to reach the cockpit?
-  3. should the cockpit also come by e-mail (a weekly summary on Monday, or one on the 6th of
-     the month, after the due days), and to whom (the owner only, or the co-owners too)?
+- **The owner's answers (2026-11-28)**:
+  1. the checklist's items and order as specified, the bank optional;
+  2. a blocked draft reaches the cockpit 30 days before its start;
+  3. no e-mail summary of the cockpit: the cockpit is read in the app only.
 

@@ -121,7 +121,7 @@ cockpit; its steps cover its own leases.
 **Below the cockpit.** The next dates (90 days, S16) and the last job runs stay, as today.
 
 **Not in this cockpit:** the getting-started checklist and the « next step » cards of the asset
-and lease hubs (§4c), and notifications by e-mail (Q-140, open).
+and lease hubs (§4c); and no e-mail summary of it (decided 2026-11-28, Q-140).
 
 ## 4c. Getting started and next steps
 
