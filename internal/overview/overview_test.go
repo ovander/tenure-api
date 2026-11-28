@@ -35,14 +35,9 @@ func at(s string) time.Time {
 	return v
 }
 
-// rules loads the cockpit thresholds and the bank alert from the legal
-// fixtures: no threshold is written in a test.
-func rules(t *testing.T) (params.Overview, int) {
-	o, b, _ := allRules(t)
-	return o, b
-}
-
-// allRules also returns overview.setup's draft_start_days.
+// allRules loads the cockpit thresholds, the bank alert and overview.setup's
+// draft_start_days from the legal fixtures: no threshold is written in a
+// test.
 func allRules(t *testing.T) (params.Overview, int, int) {
 	t.Helper()
 	f, err := os.Open(filepath.Join("..", "..", "testdata", "params", "2024.json"))

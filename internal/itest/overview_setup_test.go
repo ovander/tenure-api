@@ -50,14 +50,6 @@ type nextView struct {
 	} `json:"next_date"`
 }
 
-func (v nextView) kinds() []string {
-	out := []string{}
-	for _, a := range v.Actions {
-		out = append(out, a.Kind)
-	}
-	return out
-}
-
 func (v nextView) has(kind string) bool {
 	for _, a := range v.Actions {
 		if a.Kind == kind {
