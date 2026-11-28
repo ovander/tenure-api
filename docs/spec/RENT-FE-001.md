@@ -105,6 +105,9 @@ detects them; the app shows them as given.
 | `inventory_missing` | to act | an active lease without an issued entry inventory |
 | `diagnostic_expiring` | to watch | a diagnostic of a let asset expires (its `expires_on`) within `overview.expiring_days`, or has expired |
 | `deposit_deadline` | to watch | a deposit to return by its legal date, from the calendar |
+| `lease_blocked` | to act | a draft lease starting within `overview.draft_start_days` (or already past its start) that the blockers stop before its contract or its activation (`ref`: the first blocker's type; §4c) |
+| `payment_unmatched` | to act | a payment with an amount not applied to any rent call (`amount_cents`: what is left; §4c) |
+| `lease_warning` | to watch | a warning of a running lease (`GET /leases/{id}/blockers`), unless another anomaly already says it (`ref`: its type; §4c) |
 
 Severity is the order, never a colour alone: each item also carries its words (« Bloquant »,
 « À traiter », « À surveiller »). The thresholds are business rules, kept with the others in
@@ -117,8 +120,58 @@ cockpit; its steps cover its own leases.
 
 **Below the cockpit.** The next dates (90 days, S16) and the last job runs stay, as today.
 
-**Not in this cockpit:** the onboarding checklist and the « next step » cards of the asset and
-lease hubs (a later spec), and notifications by e-mail.
+**Not in this cockpit:** the getting-started checklist and the « next step » cards of the asset
+and lease hubs (§4c), and notifications by e-mail (Q-140, open).
+
+## 4c. Getting started and next steps
+
+The cockpit says where the month stands once the portfolio is set up; a new owner first needs to
+know what to set up, in which order, and an owner on a hub needs the one thing to do next on that
+asset or lease. Both are served by the API from the facts and rules it already holds (blockers,
+diagnostics, the cockpit's anomalies, the calendar), never computed in the browser from several
+calls (Q-140).
+
+**Getting started (S01).** Above the cockpit, for the owner role only, while one required item
+is not done: « Bien démarrer », a checklist with its progress (« 4 sur 9 »). Each item is
+*done* or *to do*, names the first asset or lease concerned, and has one action. Served by
+`GET /overview/setup` (RENT-BE-001 §3).
+
+| # | Item | Done when | Action |
+| --- | --- | --- | --- |
+| 1 | Profile | the owner's legal name and address are filled (the rule of `lease/owner-profile-incomplete`) | Settings › Profil |
+| 2 | First asset | the scope has an asset | « Ajouter un bien » → S04 |
+| 3 | Diagnostics | every asset has its required diagnostics, none missing or expired (`diagnostics` parameters) | the first asset's diagnostics |
+| 4 | First lease | the scope has a lease, a draft or later, with its tenant | « Créer un bail » → S06 |
+| 5 | Lease ready | no draft or running lease has a generation blocker (guarantees, deposit, clauses) | the first lease's blockers |
+| 6 | Contract | every draft lease's contract is generated and its signed copy uploaded | the lease's contract tab |
+| 7 | Entry inventory | every lease to activate has its entry inventory issued | the lease's inventories tab |
+| 8 | Activation | the scope has an active lease | the lease's overview, « Activer » |
+| 9 | First rent call | a live rent call is issued | S08 of its month |
+| — | Bank (optional) | a bank account exists | Banque |
+
+An SCI's scope adds « Associés »: the register of associates is complete (the rule of
+`sci/register-incomplete`). The optional item never holds the checklist open. Once every
+required item is done the checklist disappears for good (the API says so; nothing is stored);
+« Masquer » hides it before that for this browser only (a per-viewer convenience) and Settings ›
+Profil offers « Revoir la mise en route ». A co-owner and an accountant do not see it: they set
+nothing up.
+
+**Next step (S03, S05).** At the top of the asset and lease overview tabs, one card: the single
+next action on that asset or lease, with « et N autres » opening the full list. Served by
+`GET /overview/next?lease_id=` or `?asset_id=` (RENT-BE-001 §3): the actions in order, each with
+its kind, severity, words and link, the first one shown. A read role sees the card, its action
+opening the screen read only.
+
+| On | State | Actions, in order |
+| --- | --- | --- |
+| Lease | draft | each generation blocker (in the blockers' order) → its screen; the contract to generate; its signed copy to upload; each activation blocker (entry inventory, guarantees' documents); « Activer » |
+| Lease | active | the cockpit's anomalies about this lease (same rules and order, §4b); its warnings; then its next calendar date (S16) as « À venir » |
+| Lease | notice | the exit inventory to plan before the end of the notice; the anomalies about this lease; the end of the notice |
+| Lease | ended | the deposit to settle by its legal date; the anomalies still open (arrears); « Clôturer » once nothing is left |
+| Asset | — | its diagnostics missing or expiring (§4b's horizon); no running lease: « Créer un bail » (and the vacancy since, Q-119); a regularisation due; its layout to describe before an amicable inventory, when a draft lease of it has none |
+
+When nothing is left, the card says « Rien à faire sur ce bail » (or « ce bien ») and shows the
+next date. The rules are the API's; the card shows them as given.
 
 ## 5. Roles and visibility
 
@@ -190,4 +243,5 @@ The app is a Vue 3 + TypeScript 6 single-page PWA built with Vite 8 in its own r
 | 2026-11-01 | 1.0 | FE-OD-01 to 03 decided (tabs, inline pdf.js viewer, tablet-only in phase 1); baseline for the phase 1 implementation plan |
 | 2026-11-01 | 1.1 | Login through tenure's Backend-for-Frontend: no OIDC client or token in the app, session cookie and CSRF token |
 | 2026-11-05 | 1.2 | Phase 2 CSP: `img-src` adds `blob:` and the bucket host for inventory photos (RENT-INV-001, INV-OD-12) |
+| 2026-11-28 | 1.4 | Getting started on S01 and the « next step » card of the asset and lease hubs (§4c), served by `GET /overview/setup` and `GET /overview/next`; the cockpit adds `lease_blocked`, `payment_unmatched` and `lease_warning`, which the old to-dos listed (Q-140) |
 | 2026-11-28 | 1.3 | S01 becomes the month cockpit (§4b): the monthly cycle as five steps and the anomalies by severity, served by `GET /overview/month` (RENT-BE-001, Q-139) |
