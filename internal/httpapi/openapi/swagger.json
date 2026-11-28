@@ -20858,6 +20858,18 @@
                 "days": {
                     "type": "integer"
                 },
+                "diagnostic": {
+                    "description": "Diagnostic is the diagnostic kind a blocker is about.",
+                    "type": "string",
+                    "enum": [
+                        "dpe",
+                        "erp",
+                        "electricity",
+                        "gas",
+                        "lead",
+                        "asbestos"
+                    ]
+                },
                 "document_id": {
                     "type": "string"
                 },
@@ -20918,6 +20930,18 @@
                 },
                 "days": {
                     "type": "integer"
+                },
+                "diagnostic": {
+                    "description": "Diagnostic is the diagnostic kind a blocker is about (lease_blocked).",
+                    "type": "string",
+                    "enum": [
+                        "dpe",
+                        "erp",
+                        "electricity",
+                        "gas",
+                        "lead",
+                        "asbestos"
+                    ]
                 },
                 "document_id": {
                     "type": "string"

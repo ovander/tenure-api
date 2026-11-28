@@ -39,9 +39,9 @@ func TestNextLease(t *testing.T) {
 		{"a draft blocked, its contract to generate", NextLease{ID: "L1", State: "draft",
 			Generation: []BlockerOf{{Type: "lease/deposit-above-cap"}},
 			Activation: []BlockerOf{{Type: typeContractMissing}, {Type: typeEntryMissing}}},
-			[]Anomaly{blocked, other}, []string{ActBlocker, ActContractGenerate, ActBlocker}},
+			[]Anomaly{blocked, other}, []string{ActBlocker, ActContractGenerate, ActBlocker, ActActivate}},
 		{"a draft whose contract is to upload signed", NextLease{ID: "L1", State: "draft", Activation: []BlockerOf{{Type: typeContractNotSigned}}},
-			nil, []string{ActContractUpload}},
+			nil, []string{ActContractUpload, ActActivate}},
 		{"a draft ready", NextLease{ID: "L1", State: "draft"}, nil, []string{ActActivate}},
 		{"an active lease: its anomalies only", NextLease{ID: "L1", State: "active"}, []Anomaly{mine, other}, []string{KindPaymentOverdue}},
 		{"an active lease with nothing", NextLease{ID: "L1", State: "active"}, []Anomaly{other}, []string{}},
@@ -63,8 +63,13 @@ func TestNextLease(t *testing.T) {
 	if v.Actions[0].Since != end || v.Actions[0].Days >= 0 || v.Actions[0].Severity != SeverityToAct {
 		t.Errorf("the exit before the end of the notice %+v", v.Actions[0])
 	}
-	if a := Next(NextFacts{Today: today, Lease: &NextLease{ID: "L1", State: "draft"}}).Actions[0]; a.Since != today || a.Days != 0 {
-		t.Errorf("an undated step is today's %+v", a)
+	if a := Next(NextFacts{Today: today, Lease: &NextLease{ID: "L1", State: "draft"}}).Actions[0]; a.Since != today || a.Days != 0 || a.Severity != SeverityToAct {
+		t.Errorf("an undated step is today's, the activation to act once nothing blocks %+v", a)
+	}
+	blockedDraft := Next(NextFacts{Today: today, Lease: &NextLease{ID: "L1", State: "draft",
+		Generation: []BlockerOf{{Type: "lease/diagnostic-missing", AssetID: "A1", Ref: "erp"}}}})
+	if b, a := blockedDraft.Actions[0], blockedDraft.Actions[1]; b.Diagnostic != "erp" || b.AssetID != "A1" || a.Kind != ActActivate || a.Severity != SeverityToWatch {
+		t.Errorf("a diagnostic blocker names its kind, the activation waits %+v", blockedDraft.Actions)
 	}
 }
 

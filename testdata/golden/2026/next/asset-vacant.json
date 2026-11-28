@@ -32,6 +32,7 @@
         "severity": "to_act",
         "asset_id": "a1",
         "ref": "dpe",
+        "diagnostic": "dpe",
         "since": "2026-11-15",
         "days": 0
       },
