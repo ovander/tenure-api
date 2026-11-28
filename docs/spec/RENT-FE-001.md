@@ -152,9 +152,9 @@ is not done: « Bien démarrer », a checklist with its progress (« 4 sur 9 »)
 An SCI's scope adds « Associés »: the register of associates is complete (the rule of
 `sci/register-incomplete`). The optional item never holds the checklist open. Once every
 required item is done the checklist disappears for good (the API says so; nothing is stored);
-« Masquer » hides it before that for this browser only (a per-viewer convenience) and Settings ›
-Profil offers « Revoir la mise en route ». A co-owner and an accountant do not see it: they set
-nothing up.
+« Masquer » hides it before that for the tab's session only (the app keeps nothing durable in the
+browser), and S01 then offers « Revoir la mise en route » in its place. A co-owner and an
+accountant do not see it: they set nothing up.
 
 **Next step (S03, S05).** At the top of the asset and lease overview tabs, one card: the single
 next action on that asset or lease, with « et N autres » opening the full list. Served by
@@ -243,5 +243,6 @@ The app is a Vue 3 + TypeScript 6 single-page PWA built with Vite 8 in its own r
 | 2026-11-01 | 1.0 | FE-OD-01 to 03 decided (tabs, inline pdf.js viewer, tablet-only in phase 1); baseline for the phase 1 implementation plan |
 | 2026-11-01 | 1.1 | Login through tenure's Backend-for-Frontend: no OIDC client or token in the app, session cookie and CSRF token |
 | 2026-11-05 | 1.2 | Phase 2 CSP: `img-src` adds `blob:` and the bucket host for inventory photos (RENT-INV-001, INV-OD-12) |
+| 2026-11-28 | 1.5 | §4c as built (tenure-web v0.34.0, Q-W46): « Masquer » hides the checklist for the tab's session, « Revoir la mise en route » is on S01 |
 | 2026-11-28 | 1.4 | Getting started on S01 and the « next step » card of the asset and lease hubs (§4c), served by `GET /overview/setup` and `GET /overview/next`; the cockpit adds `lease_blocked`, `payment_unmatched` and `lease_warning`, which the old to-dos listed (Q-140) |
 | 2026-11-28 | 1.3 | S01 becomes the month cockpit (§4b): the monthly cycle as five steps and the anomalies by severity, served by `GET /overview/month` (RENT-BE-001, Q-139) |
