@@ -1,0 +1,69 @@
+{
+  "case": "sci-complete",
+  "description": "An SCI set up: its register makes up its capital, a lease active and billed, a bank account. Every item done, the optional bank included.",
+  "facts": {
+    "profile_complete": true,
+    "assets": [
+      "a1",
+      "a2"
+    ],
+    "leases": 2,
+    "activated": true,
+    "rent_call": true,
+    "bank": true,
+    "sci": true,
+    "associates": true
+  },
+  "expected": {
+    "items": [
+      {
+        "key": "profile",
+        "done": true
+      },
+      {
+        "key": "asset",
+        "done": true
+      },
+      {
+        "key": "diagnostics",
+        "done": true
+      },
+      {
+        "key": "lease",
+        "done": true
+      },
+      {
+        "key": "ready",
+        "done": true
+      },
+      {
+        "key": "contract",
+        "done": true
+      },
+      {
+        "key": "entry_inventory",
+        "done": true
+      },
+      {
+        "key": "activation",
+        "done": true
+      },
+      {
+        "key": "rent_call",
+        "done": true
+      },
+      {
+        "key": "associates",
+        "done": true
+      },
+      {
+        "key": "bank",
+        "done": true,
+        "optional": true
+      }
+    ],
+    "done": 10,
+    "required": 10,
+    "complete": true
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "case": "asset-vacant",
+  "description": "A vacant apartment: its DPE missing, its 2025 exercise not regularised, a draft lease of it while it has no layout to inventory from.",
+  "facts": {
+    "today": "2026-11-15",
+    "asset": {
+      "id": "a1",
+      "diagnostics": [
+        {
+          "type": "lease/diagnostic-missing",
+          "asset_id": "a1",
+          "ref": "dpe"
+        }
+      ],
+      "draft_without_layout": "l2"
+    },
+    "anomalies": [
+      {
+        "kind": "regularisation_due",
+        "severity": "to_act",
+        "asset_id": "a1",
+        "ref": "2025",
+        "since": "2025-12-31",
+        "days": 319
+      }
+    ]
+  },
+  "expected": {
+    "actions": [
+      {
+        "kind": "diagnostic_missing",
+        "severity": "to_act",
+        "asset_id": "a1",
+        "ref": "dpe",
+        "since": "2026-11-15",
+        "days": 0
+      },
+      {
+        "kind": "regularisation_due",
+        "severity": "to_act",
+        "asset_id": "a1",
+        "ref": "2025",
+        "since": "2025-12-31",
+        "days": 319
+      },
+      {
+        "kind": "lease_create",
+        "severity": "to_act",
+        "asset_id": "a1",
+        "since": "2026-11-15",
+        "days": 0
+      },
+      {
+        "kind": "layout",
+        "severity": "to_act",
+        "lease_id": "l2",
+        "asset_id": "a1",
+        "since": "2026-11-15",
+        "days": 0
+      }
+    ]
+  }
+}

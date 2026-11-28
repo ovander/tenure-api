@@ -43,6 +43,9 @@ const (
 	KindInventoryMissing   = "inventory_missing"
 	KindDiagnosticExpiring = "diagnostic_expiring"
 	KindDepositDeadline    = "deposit_deadline"
+	KindLeaseBlocked       = "lease_blocked"
+	KindPaymentUnmatched   = "payment_unmatched"
+	KindLeaseWarning       = "lease_warning"
 )
 
 // Severities, most urgent first.
@@ -130,6 +133,15 @@ type Dated struct {
 	On         period.Date `json:"on"`
 }
 
+// Payment is a payment with an amount not applied to any rent call.
+type Payment struct {
+	ID        string      `json:"id"`
+	LeaseID   string      `json:"lease_id,omitempty"`
+	AssetID   string      `json:"asset_id,omitempty"`
+	PaidOn    period.Date `json:"paid_on"`
+	LeftCents money.Cents `json:"left_cents"`
+}
+
 // Facts is what Steps and Anomalies read.
 type Facts struct {
 	Period period.Period `json:"period"`
@@ -150,11 +162,19 @@ type Facts struct {
 	Revisions     []Dated  `json:"revisions,omitempty"`
 	// Exercises are the exercises of leased assets with charges and no
 	// issued reconciliation, On their end.
-	Exercises        []Dated         `json:"exercises,omitempty"`
-	MissingInventory []Dated         `json:"missing_inventory,omitempty"`
-	Diagnostics      []Dated         `json:"diagnostics,omitempty"`
-	DepositDeadlines []Dated         `json:"deposit_deadlines,omitempty"`
-	Thresholds       params.Overview `json:"-"`
+	Exercises        []Dated `json:"exercises,omitempty"`
+	MissingInventory []Dated `json:"missing_inventory,omitempty"`
+	Diagnostics      []Dated `json:"diagnostics,omitempty"`
+	DepositDeadlines []Dated `json:"deposit_deadlines,omitempty"`
+	// Blocked are the draft leases its blockers stop, On their start and
+	// Ref the first blocker's type; Warnings the running leases' warnings,
+	// On today and Ref the warning's type (Q-140).
+	Blocked    []Dated         `json:"blocked,omitempty"`
+	Warnings   []Dated         `json:"warnings,omitempty"`
+	Unapplied  []Payment       `json:"unapplied,omitempty"`
+	Thresholds params.Overview `json:"-"`
+	// DraftStartDays is overview.setup's draft_start_days.
+	DraftStartDays int `json:"-"`
 }
 
 // StepView is one step of the cockpit, with its counts (keys per step:
@@ -170,7 +190,7 @@ type StepView struct {
 // the number of days from Since to today: positive once past, negative for a
 // day still to come (an expiry, a deadline).
 type Anomaly struct {
-	Kind        string      `json:"kind" enums:"rent_call_missing,job_failed,payment_overdue,bank_line_stale,receipt_missing,irl_revision_due,regularisation_due,inventory_missing,diagnostic_expiring,deposit_deadline"`
+	Kind        string      `json:"kind" enums:"rent_call_missing,job_failed,payment_overdue,bank_line_stale,receipt_missing,irl_revision_due,regularisation_due,inventory_missing,diagnostic_expiring,deposit_deadline,lease_blocked,payment_unmatched,lease_warning"`
 	Severity    string      `json:"severity" enums:"blocking,to_act,to_watch"`
 	LeaseID     string      `json:"lease_id,omitempty"`
 	AssetID     string      `json:"asset_id,omitempty"`
@@ -444,6 +464,15 @@ func Anomalies(f Facts) []Anomaly {
 	ahead := func(d Dated) bool { return !d.On.After(horizon) }
 	dated(KindDiagnosticExpiring, SeverityToWatch, f.Diagnostics, ahead)
 	dated(KindDepositDeadline, SeverityToWatch, f.DepositDeadlines, ahead)
+	soon := f.Today.AddDays(f.DraftStartDays)
+	dated(KindLeaseBlocked, SeverityToAct, f.Blocked, func(d Dated) bool { return !d.On.After(soon) })
+	dated(KindLeaseWarning, SeverityToWatch, f.Warnings, always)
+	for _, p := range f.Unapplied {
+		if p.LeftCents > 0 {
+			add(Anomaly{Kind: KindPaymentUnmatched, Severity: SeverityToAct, LeaseID: p.LeaseID, AssetID: p.AssetID, Ref: p.ID,
+				AmountCents: p.LeftCents, Since: p.PaidOn})
+		}
+	}
 	sort.SliceStable(out, func(i, j int) bool {
 		a, b := out[i], out[j]
 		if severityRank[a.Severity] != severityRank[b.Severity] {

@@ -1,0 +1,77 @@
+{
+  "case": "lease-draft",
+  "description": "A draft starting in three weeks: the owner profile is incomplete, its contract is not generated, its entry inventory not recorded. The cockpit's lease_blocked says the same and is not repeated; another lease's overdue payment is not this lease's.",
+  "facts": {
+    "today": "2026-11-15",
+    "lease": {
+      "id": "l1",
+      "asset_id": "a1",
+      "state": "draft",
+      "generation": [
+        {
+          "type": "lease/owner-profile-incomplete"
+        }
+      ],
+      "activation": [
+        {
+          "type": "lease/contract-missing"
+        },
+        {
+          "type": "lease/entry-inventory-missing"
+        }
+      ]
+    },
+    "anomalies": [
+      {
+        "kind": "lease_blocked",
+        "severity": "to_act",
+        "lease_id": "l1",
+        "asset_id": "a1",
+        "ref": "lease/owner-profile-incomplete",
+        "since": "2026-12-06",
+        "days": -21
+      },
+      {
+        "kind": "payment_overdue",
+        "severity": "to_act",
+        "lease_id": "l9",
+        "asset_id": "a9",
+        "document_id": "c9",
+        "amount_cents": 50000,
+        "since": "2026-11-05",
+        "days": 10
+      }
+    ]
+  },
+  "expected": {
+    "actions": [
+      {
+        "kind": "blocker",
+        "severity": "to_act",
+        "lease_id": "l1",
+        "asset_id": "a1",
+        "ref": "lease/owner-profile-incomplete",
+        "since": "2026-11-15",
+        "days": 0
+      },
+      {
+        "kind": "contract_generate",
+        "severity": "to_act",
+        "lease_id": "l1",
+        "asset_id": "a1",
+        "ref": "lease/contract-missing",
+        "since": "2026-11-15",
+        "days": 0
+      },
+      {
+        "kind": "blocker",
+        "severity": "to_act",
+        "lease_id": "l1",
+        "asset_id": "a1",
+        "ref": "lease/entry-inventory-missing",
+        "since": "2026-11-15",
+        "days": 0
+      }
+    ]
+  }
+}

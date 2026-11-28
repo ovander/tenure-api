@@ -38,6 +38,12 @@ func at(s string) time.Time {
 // rules loads the cockpit thresholds and the bank alert from the legal
 // fixtures: no threshold is written in a test.
 func rules(t *testing.T) (params.Overview, int) {
+	o, b, _ := allRules(t)
+	return o, b
+}
+
+// allRules also returns overview.setup's draft_start_days.
+func allRules(t *testing.T) (params.Overview, int, int) {
 	t.Helper()
 	f, err := os.Open(filepath.Join("..", "..", "testdata", "params", "2024.json"))
 	if err != nil {
@@ -56,13 +62,17 @@ func rules(t *testing.T) (params.Overview, int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return o, b.UnmatchedAlertDays
+	u, err := s.OverviewSetup(d("2026-11-15"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return o, b.UnmatchedAlertDays, u.DraftStartDays
 }
 
 // base is mid-November 2026, one billable lease called, paid and receipted,
 // a bank up to date: every step done.
 func base(t *testing.T) Facts {
-	o, alert := rules(t)
+	o, alert, draft := allRules(t)
 	paidAt := at("2026-11-05T09:00:00Z")
 	last := d("2026-11-14")
 	return Facts{
@@ -71,7 +81,7 @@ func base(t *testing.T) Facts {
 		Calls: []Call{{ID: "C1", LeaseID: "L1", AssetID: "A1", Period: per("2026-11"), DueOn: d("2026-11-05"),
 			TotalCents: 90000, PaidCents: 90000, PaidAt: &paidAt, Receipted: true}},
 		Bank:       Bank{Accounts: 1, LastBookedOn: &last, AlertDays: alert},
-		Thresholds: o,
+		Thresholds: o, DraftStartDays: draft,
 	}
 }
 
@@ -313,6 +323,18 @@ func TestAnomalyRules(t *testing.T) {
 		}, []string{}},
 		{"a diagnostic expired", func(f *Facts) { f.Diagnostics = []Dated{{AssetID: "A1", Ref: "dpe", On: d("2026-01-01")}} }, []string{KindDiagnosticExpiring}},
 		{"a deposit deadline passed", func(f *Facts) { f.DepositDeadlines = []Dated{{LeaseID: "L1", On: d("2026-11-01")}} }, []string{KindDepositDeadline}},
+		{"a blocked draft starting at the horizon", func(f *Facts) {
+			f.Blocked = []Dated{{LeaseID: "L2", Ref: "lease/deposit-above-cap", On: f.Today.AddDays(f.DraftStartDays)}}
+		}, []string{KindLeaseBlocked}},
+		{"a blocked draft starting later", func(f *Facts) {
+			f.Blocked = []Dated{{LeaseID: "L2", Ref: "lease/deposit-above-cap", On: f.Today.AddDays(f.DraftStartDays + 1)}}
+		}, []string{}},
+		{"a blocked draft past its start", func(f *Facts) { f.Blocked = []Dated{{LeaseID: "L2", Ref: "x", On: d("2026-10-01")}} }, []string{KindLeaseBlocked}},
+		{"a warning", func(f *Facts) { f.Warnings = []Dated{{LeaseID: "L1", Ref: "guarantee/surety-expired", On: f.Today}} }, []string{KindLeaseWarning}},
+		{"a payment not applied", func(f *Facts) {
+			f.Unapplied = []Payment{{ID: "P1", LeaseID: "L1", PaidOn: d("2026-11-04"), LeftCents: 3000}}
+		}, []string{KindPaymentUnmatched}},
+		{"a payment fully applied", func(f *Facts) { f.Unapplied = []Payment{{ID: "P1", LeaseID: "L1", PaidOn: d("2026-11-04")}} }, []string{}},
 	} {
 		f := base(t)
 		c.mod(&f)
