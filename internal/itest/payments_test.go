@@ -126,6 +126,31 @@ func TestPayments(t *testing.T) {
 		if len(partial.Items) != 1 || partial.Items[0].Period != "2025-02" || partial.Items[0].TotalCents != 10000 || partial.Items[0].LeaseID.String() != l2.ID {
 			t.Fatalf("partial receipts: %+v", partial.Items)
 		}
+		// Documents tells the partial receipt from the quittances (Q-141).
+		var docs struct {
+			Items []struct {
+				ID      string
+				Partial bool
+			}
+		}
+		call(t, "GET", "/documents?class=receipt", req{tok: tokE}).json(t, &docs)
+		partialOf := map[string]bool{}
+		for _, d := range docs.Items {
+			partialOf[d.ID] = d.Partial
+		}
+		if p, ok := partialOf[partial.Items[0].DocumentID.String()]; !ok || !p {
+			t.Errorf("the partial receipt is not marked partial: %+v", docs.Items)
+		}
+		for _, q := range list.Items {
+			if partialOf[q.DocumentID.String()] {
+				t.Errorf("a quittance is marked partial: %s", q.Number)
+			}
+		}
+		var one struct{ Partial bool }
+		call(t, "GET", "/documents/"+partial.Items[0].DocumentID.String(), req{tok: tokE}).json(t, &one)
+		if !one.Partial {
+			t.Error("GET /documents/{id} does not mark the partial receipt")
+		}
 		if n := superCount(t, "SELECT count(*) FROM billing_documents WHERE kind = 'receipt' AND lease_id = $1 AND period = '2025-02'", l2.ID); n != 0 {
 			t.Error("a partly paid month got a quittance")
 		}
