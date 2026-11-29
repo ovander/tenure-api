@@ -175,6 +175,12 @@ func TestScenario(t *testing.T) {
 		if got.ReceivedOn != today().String() || got.ReceivedMethod != "cheque" || got.ReceivedLegacy {
 			t.Errorf("the deposit received %+v", got)
 		}
+		// An update that does not restate the receipt keeps it (Graphify, #297).
+		got.ReceivedOn, got.ReceivedMethod = "", ""
+		call(t, "PUT", "/guarantees/"+guar.ID, req{tok: tokA, ifMatch: `W/"3"`, body: map[string]any{"kind": "deposit", "amount_cents": 86000, "status": "held"}}).json(t, &got)
+		if got.ReceivedOn != today().String() || got.ReceivedMethod != "cheque" {
+			t.Errorf("an update erased the receipt %+v", got)
+		}
 		audited(t, seen, "PUT /leases/{id}", 409, func() resp {
 			return call(t, "PUT", "/leases/"+lse.ID, req{tok: tokA, ifMatch: `W/"3"`, body: leaseBody(apt.ID, box.ID)})
 		})
@@ -195,9 +201,8 @@ func TestScenario(t *testing.T) {
 		if r := call(t, "POST", "/leases/"+lse.ID+"/transitions", req{tok: tokA, body: map[string]any{"action": "close"}}); r.problemType(t) != "lease/deposit-not-settled" {
 			t.Errorf("close with a held deposit: %d %s", r.Status, r.Body)
 		}
-		// Version 3 since the receipt above; the receipt stays when it is settled.
-		call(t, "PUT", "/guarantees/"+guar.ID, req{tok: tokA, ifMatch: `W/"3"`, body: map[string]any{"kind": "deposit", "amount_cents": 86000, "status": "settled",
-			"received_on": today().String(), "received_method": "cheque"}})
+		// Version 4 since the receipt above; the receipt stays when it is settled.
+		call(t, "PUT", "/guarantees/"+guar.ID, req{tok: tokA, ifMatch: `W/"4"`, body: map[string]any{"kind": "deposit", "amount_cents": 86000, "status": "settled"}})
 		audited(t, seen, "POST /leases/{id}/transitions", 200, func() resp {
 			return call(t, "POST", "/leases/"+lse.ID+"/transitions", req{tok: tokA, body: map[string]any{"action": "close"}})
 		})

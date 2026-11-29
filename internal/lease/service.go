@@ -617,7 +617,9 @@ func guaranteeView(g guaranteeRow, role auth.Role) GuaranteeView {
 		d := period.FromTime(*g.ReceivedOn)
 		v.ReceivedOn = &d
 	}
-	v.ReceivedMethod, v.ReceivedLegacy = g.ReceivedMethod, g.ReceivedLegacy
+	// received_legacy means something for a deposit only (migration 000044
+	// wrote it into every existing row).
+	v.ReceivedMethod, v.ReceivedLegacy = g.ReceivedMethod, g.ReceivedLegacy && g.Kind == string(GuaranteeDeposit)
 	if role == auth.RoleAccountant {
 		v.Guarantor = json.RawMessage("{}")
 	}
@@ -807,6 +809,15 @@ func (s Service) UpdateGuarantee(ctx context.Context, p *auth.Principal, request
 			return invariant.Fields{{Field: "received_on", Message: "Un dépôt ne s’encaisse pas à une date future."}}
 		}
 		g := guaranteeRowFrom(in)
+		// A receipt is a fact: an update that does not restate it keeps it
+		// (a form unaware of it never erases it); one that states a date
+		// corrects it (Q-143).
+		if g.Kind == string(GuaranteeDeposit) && g.ReceivedOn == nil && cur.ReceivedOn != nil {
+			g.ReceivedOn = cur.ReceivedOn
+			if g.ReceivedMethod == nil {
+				g.ReceivedMethod = cur.ReceivedMethod
+			}
+		}
 		// A legacy deposit keeps its reading until its receipt is dated.
 		g.ReceivedLegacy = cur.ReceivedLegacy && g.ReceivedOn == nil && g.Kind == string(GuaranteeDeposit)
 		// A deposit already held is checked again only when it grows: a rent
