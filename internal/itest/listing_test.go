@@ -5,6 +5,7 @@ package itest
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -328,7 +329,27 @@ func TestListing(t *testing.T) {
 			"provision_cents": 5000, "due_day": 5, "irl_ref_quarter": "2024-Q3", "irl_ref_value": 14451, "revision_month": 9}}).json(t, &nl)
 		readyToActivate(t, tok, nl.ID)
 		events := superCount(t, `SELECT count(*) FROM audit_events WHERE owner_id = $1 AND action = 'listing.close'`, owner.ID)
-		if r := call(t, "POST", "/leases/"+nl.ID+"/transitions", req{tok: tok, body: map[string]any{"action": "activate"}}); r.Status != 200 {
+		// While a listing of the asset is being issued (its lock held), the
+		// activation waits for it, then closes it (Graphify, #309).
+		hold, err := env.super.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := hold.Exec(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "asset-listing:"+asset); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan resp, 1)
+		go func() {
+			done <- call(t, "POST", "/leases/"+nl.ID+"/transitions", req{tok: tok, body: map[string]any{"action": "activate"}})
+		}()
+		select {
+		case r := <-done:
+			_ = hold.Rollback()
+			t.Fatalf("the activation did not wait for the listing being issued: %d %s", r.Status, r.Body)
+		case <-time.After(1500 * time.Millisecond):
+		}
+		_ = hold.Rollback()
+		if r := <-done; r.Status != 200 {
 			t.Fatalf("activate: %d %s", r.Status, r.Body)
 		}
 		if n := superCount(t, `SELECT count(*) FROM listings WHERE id = $1 AND state = 'closed' AND closing_lease_id = $2`, draft.ID, nl.ID); n != 1 {

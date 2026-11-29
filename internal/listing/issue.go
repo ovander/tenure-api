@@ -4,6 +4,7 @@ import (
 	"context"
 	"html/template"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -319,6 +320,16 @@ func (s Service) Export(ctx context.Context, p *auth.Principal, requestID string
 func (s Service) CloseFor(ctx context.Context, lease uuid.UUID, assets []uuid.UUID, by string) error {
 	if len(assets) == 0 {
 		return nil
+	}
+	// The same lock as an issue: a listing being issued is closed once it
+	// commits, never left issued beside the lease (Graphify, #309). Sorted,
+	// so two activations take the locks in one order.
+	sorted := slices.Clone(assets)
+	slices.SortFunc(sorted, func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
+	for _, a := range slices.Compact(sorted) {
+		if err := s.Repo.LockListings(ctx, a); err != nil {
+			return err
+		}
 	}
 	rows, err := s.Repo.CloseIssued(ctx, lease, assets, s.now(), by)
 	if err != nil {
