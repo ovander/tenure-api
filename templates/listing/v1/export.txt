@@ -1,0 +1,23 @@
+{{.Title}}
+
+{{if .Dwelling}}Logement {{if .Furnished}}meublé{{else}}non meublé{{end}}{{if .SurfaceHundredthsM2}} de {{surface .SurfaceHundredthsM2}}{{end}}{{if .MainRooms}}, {{.MainRooms}} pièce{{if plural .MainRooms}}s{{end}} principale{{if plural .MainRooms}}s{{end}}{{end}}{{else}}Box ou stationnement{{end}}{{if .Commune}}, {{.Commune}}{{end}}. Disponible le {{date .AvailableOn}}.
+
+{{.Body}}
+
+Loyer : {{euros .RentCents}} par mois hors charges.
+Charges : {{euros .ChargesCents}} par mois{{if eq .ChargesMode "flat"}} (forfait){{else}} (provisions, régularisées chaque année){{end}}.
+Total : {{euros .TotalCents}} par mois charges comprises.
+Dépôt de garantie : {{euros .DepositCents}}.
+{{- if .RentControlled}}
+Zone d’encadrement des loyers : loyer de référence {{euros .ReferenceRentPerM2}} par m² et par mois, loyer de référence majoré {{euros .ReferenceRentMaxPerM2}} par m² et par mois.
+{{- end}}
+{{- if .EnergyClass}}
+
+Classe énergie : {{.EnergyClass}}. Classe climat (GES) : {{.GESClass}}.
+Montant estimé des dépenses annuelles d’énergie pour un usage standard : entre {{euros .EnergyCostLowCents}} et {{euros .EnergyCostHighCents}} par an (prix de l’énergie de {{.EnergyCostYear}}).
+{{- if .ExcessiveWording}}
+{{.ExcessiveWording}}.
+{{- end}}
+{{- end}}
+
+Location directe par le propriétaire, sans frais d’agence.

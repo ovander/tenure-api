@@ -8,6 +8,7 @@ import (
 	"github.com/ovander/tenure-api/internal/document"
 	"github.com/ovander/tenure-api/internal/inventory"
 	"github.com/ovander/tenure-api/internal/lease"
+	"github.com/ovander/tenure-api/internal/listing"
 	"github.com/ovander/tenure-api/internal/tax"
 	"github.com/ovander/tenure-api/templates"
 )
@@ -29,7 +30,7 @@ func TestModulesRenderTheCurrentTemplate(t *testing.T) {
 		}
 	}
 	used := map[string]string{
-		"contract": lease.ContractTemplate, "amendment": lease.AmendmentTemplate, "notice": lease.NoticeTemplate, "renewal": lease.RenewalTemplate, "deposit_receipt": lease.DepositReceiptTemplate,
+		"contract": lease.ContractTemplate, "amendment": lease.AmendmentTemplate, "notice": lease.NoticeTemplate, "renewal": lease.RenewalTemplate, "listing": listing.DocumentTemplate, "deposit_receipt": lease.DepositReceiptTemplate,
 		"surety": lease.SuretyTemplate, "rent_call": billing.RentCallTemplate, "recovery": billing.RecoveryTemplate, "revision_notice": billing.RevisionTemplate,
 		"cancellation": billing.CancellationTemplate, "receipt": billing.ReceiptTemplate, "regularisation": charge.RegularisationTemplate,
 		"tax_summary": tax.SummaryTemplate, "inventory": inventory.DocumentTemplate,

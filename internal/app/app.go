@@ -85,8 +85,10 @@ func New(d Deps) (*App, error) {
 	newID := func() uuid.UUID { return uuid.Must(uuid.NewV7()) }
 	pf := portfolio.Service{DB: d.API, Params: params.Repository{}, Now: d.Now, NewID: newID}
 	issuer := document.Issuer{PDF: d.PDF, Store: d.Store, Now: d.Now, NewID: newID}
+	lst := listing.Service{DB: d.API, Portfolio: pf, Params: params.Repository{}, Issuer: issuer, Now: d.Now, NewID: newID,
+		Photos: inventory.PhotoStore{Store: d.Store, Scanner: d.Scanner, Params: params.Repository{}}}
 	ls := lease.Service{DB: d.API, Portfolio: pf, Issuer: issuer, Now: d.Now, NewID: newID,
-		Drafts: inventory.Drafter{NewID: newID}}
+		Drafts: inventory.Drafter{NewID: newID}, Listings: lst}
 	bs := billing.Service{DB: d.API, Lease: ls, Now: d.Now, NewID: newID, Mailer: d.Mailer, Issuer: issuer}
 	docs := document.Service{DB: d.API, Store: d.Store, Scanner: d.Scanner, Now: d.Now, NewID: newID}
 	ps := payment.Service{DB: d.API, Docs: docs, Params: params.Repository{}, Now: d.Now, NewID: newID}
@@ -116,8 +118,7 @@ func New(d Deps) (*App, error) {
 		Inventory: inventory.Handler{Service: inventory.Service{DB: d.API, Portfolio: pf, Lease: ls, Issuer: issuer, Now: d.Now, NewID: newID,
 			Photos: inventory.PhotoStore{Store: d.Store, Scanner: d.Scanner, Params: params.Repository{}}, ESign: d.ESign,
 			Arrears: bs.OutstandingInTx}},
-		Listing: listing.Handler{Service: listing.Service{DB: d.API, Portfolio: pf, Params: params.Repository{}, Now: d.Now, NewID: newID,
-			Photos: inventory.PhotoStore{Store: d.Store, Scanner: d.Scanner, Params: params.Repository{}}}},
+		Listing: listing.Handler{Service: lst},
 		Overview: overview.Handler{Service: overview.Service{DB: d.API, Billing: bs, Lease: ls, Portfolio: pf, Params: params.Repository{}, Now: d.Now,
 			SCI: sci.Service{DB: d.API, Tax: ts, Now: d.Now, NewID: newID}}},
 		Calendar:  calendar.Handler{Service: calendar.Service{DB: d.API, Params: params.Repository{}, Now: d.Now}},

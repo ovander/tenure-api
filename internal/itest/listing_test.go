@@ -3,6 +3,7 @@
 package itest
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -205,8 +206,76 @@ func TestListing(t *testing.T) {
 		}
 	})
 
+	t.Run("a listing is issued into its AN once its mentions are there; its export", func(t *testing.T) {
+		issue := func(version int, dry bool) resp {
+			return call(t, "POST", "/listings/"+draft.ID+"/issue", req{tok: tok, ifMatch: etag(version), body: map[string]any{"dry_run": dry}})
+		}
+		// The draft still breaks two rules: named, nothing issued.
+		r := issue(draft.Version, true)
+		if r.problemType(t) != "listing/mentions-missing" || !strings.Contains(string(r.Body), "deposit") {
+			t.Fatalf("dry run of an incomplete draft: %d %s", r.Status, r.Body)
+		}
+		if r := call(t, "GET", "/listings/"+draft.ID+"/export", req{tok: tok}); r.problemType(t) != "listing/not-issued" {
+			t.Errorf("export of a draft: %d %s", r.Status, r.Body)
+		}
+		avail := today().AddDays(20).String()
+		call(t, "PUT", "/listings/"+draft.ID, req{tok: tok, ifMatch: etag(draft.Version), body: map[string]any{
+			"title": "T2 lumineux", "body": "Proche du métro.", "available_on": avail, "rent_cents": 70000, "charges_cents": 5000,
+			"charges_mode": "provision", "deposit_cents": 70000, "photos": []map[string]any{{"source": "asset", "photo_id": gallery.ID}}}}).json(t, &draft)
+		docs := superCount(t, `SELECT count(*) FROM documents WHERE owner_id = $1 AND class = 'listing'`, owner.ID)
+		if r := issue(draft.Version, true); r.Status != 200 {
+			t.Fatalf("dry run of a ready draft: %d %s", r.Status, r.Body)
+		}
+		if n := superCount(t, `SELECT count(*) FROM documents WHERE owner_id = $1 AND class = 'listing'`, owner.ID); n != docs {
+			t.Error("a dry run issued a document")
+		}
+		if r := issue(draft.Version-1, false); r.Status != 412 {
+			t.Errorf("a stale issue: %d", r.Status)
+		}
+		var issued struct {
+			listingView
+			Number     string `json:"number"`
+			DocumentID string `json:"document_id"`
+		}
+		audited(t, seen, "POST /listings/{id}/issue", 200, func() resp { return issue(draft.Version, false) }).json(t, &issued)
+		if issued.State != "issued" || !strings.HasPrefix(issued.Number, "AN-") || issued.DocumentID == "" {
+			t.Fatalf("issued %+v", issued)
+		}
+		// Kept like a lease document: no retention clock until the next lease ends.
+		if n := superCount(t, `SELECT count(*) FROM documents WHERE id = $1 AND class = 'listing' AND retain_until IS NULL AND lease_id IS NULL`, issued.DocumentID); n != 1 {
+			t.Error("the AN document is not kept until the next lease ends")
+		}
+		var ex struct {
+			Number string `json:"number"`
+			Text   string `json:"text"`
+			Photos []struct {
+				PhotoID string `json:"photo_id"`
+				URL     string `json:"url"`
+			} `json:"photos"`
+		}
+		call(t, "GET", "/listings/"+draft.ID+"/export", req{tok: tok}).json(t, &ex)
+		// Amounts are written the French way, with no-break spaces.
+		ex.Text = strings.NewReplacer("\u00a0", " ", "\u202f", " ").Replace(ex.Text)
+		for _, want := range []string{"T2 lumineux", "Logement non meublé de 45,00 m², 2 pièces principales, Lyon", "Loyer : 700,00 € par mois hors charges",
+			"Total : 750,00 € par mois", "Dépôt de garantie : 700,00 €", "Classe énergie : D. Classe climat (GES) : E.", "entre 900,00 € et 1 240,00 € par an",
+			"sans frais d’agence"} {
+			if !strings.Contains(ex.Text, want) {
+				t.Errorf("export text lacks %q:\n%s", want, ex.Text)
+			}
+		}
+		if strings.Contains(ex.Text, "7 rue A") || ex.Number != issued.Number {
+			t.Errorf("export %s shows the street or another number:\n%s", ex.Number, ex.Text)
+		}
+		if len(ex.Photos) != 1 || ex.Photos[0].PhotoID != gallery.ID || !strings.Contains(ex.Photos[0].URL, "X-Amz-Signature") {
+			t.Errorf("export photos %+v", ex.Photos)
+		}
+		if n := superCount(t, `SELECT count(*) FROM audit_events WHERE owner_id = $1 AND action = 'listing.export'`, owner.ID); n != 1 {
+			t.Errorf("export events: %d", n)
+		}
+		draft.Version = issued.Version
+	})
+
 	t.Run("an issued listing no longer changes", func(t *testing.T) {
-		superExec(t, `UPDATE listings SET state = 'issued', issued_at = now(), number = 'AN-TEST' WHERE id = $1`, draft.ID)
 		if r := call(t, "PUT", "/listings/"+draft.ID, req{tok: tok, ifMatch: etag(draft.Version), body: map[string]any{"title": "x", "charges_mode": "provision"}}); r.problemType(t) != "listing/not-draft" {
 			t.Errorf("update of an issued listing: %d %s", r.Status, r.Body)
 		}
@@ -236,6 +305,52 @@ func TestListing(t *testing.T) {
 		call(t, "GET", path, req{tok: tok}).json(t, &next)
 		if len(next.Photos) != 0 {
 			t.Errorf("the draft still shows a removed photo: %+v", next.Photos)
+		}
+	})
+
+	t.Run("a G dwelling is refused; the next lease activated closes the listing", func(t *testing.T) {
+		var next listingView
+		call(t, "GET", path, req{tok: tok}).json(t, &next)
+		if next.State != "draft" {
+			t.Fatalf("the current listing %+v", next)
+		}
+		superExec(t, `UPDATE asset_diagnostics SET result = 'G' WHERE asset_id = $1 AND kind = 'dpe'`, asset)
+		if r := call(t, "POST", "/listings/"+next.ID+"/issue", req{tok: tok, ifMatch: etag(next.Version), body: map[string]any{"dry_run": true}}); r.problemType(t) != "listing/dpe-forbidden" {
+			t.Errorf("a G dwelling: %d %s", r.Status, r.Body)
+		}
+		superExec(t, `UPDATE asset_diagnostics SET result = 'D' WHERE asset_id = $1 AND kind = 'dpe'`, asset)
+
+		// The tenant has left; a new lease of the asset is activated.
+		superExec(t, `UPDATE leases SET state = 'ended' WHERE id = $1`, lease)
+		var nl idv
+		call(t, "POST", "/leases", req{tok: tok, body: map[string]any{"kind": "unfurnished", "asset_ids": []string{asset},
+			"tenants": []map[string]any{{"tenant_id": ten.ID}}, "start_on": today().String(), "term_months": 36, "rent_cents": 70000,
+			"provision_cents": 5000, "due_day": 5, "irl_ref_quarter": "2024-Q3", "irl_ref_value": 14451, "revision_month": 9}}).json(t, &nl)
+		readyToActivate(t, tok, nl.ID)
+		events := superCount(t, `SELECT count(*) FROM audit_events WHERE owner_id = $1 AND action = 'listing.close'`, owner.ID)
+		if r := call(t, "POST", "/leases/"+nl.ID+"/transitions", req{tok: tok, body: map[string]any{"action": "activate"}}); r.Status != 200 {
+			t.Fatalf("activate: %d %s", r.Status, r.Body)
+		}
+		if n := superCount(t, `SELECT count(*) FROM listings WHERE id = $1 AND state = 'closed' AND closing_lease_id = $2`, draft.ID, nl.ID); n != 1 {
+			t.Error("the issued listing is not closed by the lease activated")
+		}
+		if n := superCount(t, `SELECT count(*) FROM listings WHERE id = $1 AND state = 'draft'`, next.ID); n != 1 {
+			t.Error("the draft did not stay a draft")
+		}
+		if n := superCount(t, `SELECT count(*) FROM audit_events WHERE owner_id = $1 AND action = 'listing.close'`, owner.ID); n != events+1 {
+			t.Errorf("close events: %d", n-events)
+		}
+		// When that lease ends, the AN's retention clock starts.
+		superExec(t, `UPDATE leases SET state = 'ended', end_on = current_date WHERE id = $1`, nl.ID)
+		if status, body := runJob(t, tok, "archive.retention", map[string]any{}); status != "succeeded" {
+			t.Fatalf("retention: %s %s", status, body)
+		}
+		var docID string
+		if err := env.super.QueryRow(`SELECT document_id FROM listings WHERE id = $1`, draft.ID).Scan(&docID); err != nil {
+			t.Fatal(err)
+		}
+		if n := superCount(t, `SELECT count(*) FROM documents WHERE id = $1 AND retain_until IS NOT NULL`, docID); n != 1 {
+			t.Error("the AN's retention clock did not start at the end of the next lease")
 		}
 	})
 

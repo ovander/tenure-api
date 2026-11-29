@@ -270,7 +270,13 @@ func (s Service) issueEntry(ctx context.Context, c capture) (uuid.UUID, error) {
 // thumbnail reads an archived photo and returns a small JPEG of it as a data
 // URL for the PDF.
 func (s Service) thumbnail(ctx context.Context, p photoRow) (template.URL, error) {
-	r, err := s.Photos.Store.Open(ctx, p.ObjectKey, p.ObjectVersion)
+	return s.Photos.Thumbnail(ctx, p.ObjectKey, p.ObjectVersion)
+}
+
+// Thumbnail reads an archived photo (a JPEG of the photo pipeline) and
+// returns a small JPEG of it as a data URL for a PDF document.
+func (ps PhotoStore) Thumbnail(ctx context.Context, key, version string) (template.URL, error) {
+	r, err := ps.Store.Open(ctx, key, version)
 	if err != nil {
 		return "", err
 	}

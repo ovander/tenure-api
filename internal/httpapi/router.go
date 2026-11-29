@@ -193,6 +193,8 @@ func Routes(d Deps) []Route {
 		{"GET", "/assets/{id}/listing", GuardScopeOwnerW, false, h(d.Listing.Listing)},
 		{"POST", "/assets/{id}/listing", GuardScopeOwnerW, false, h(d.Listing.CreateListing)},
 		{"PUT", "/listings/{id}", GuardScopeOwnerW, false, h(d.Listing.UpdateListing)},
+		{"POST", "/listings/{id}/issue", GuardScopeOwnerW, false, h(d.Listing.IssueListing)},
+		{"GET", "/listings/{id}/export", GuardScopeOwnerW, false, h(d.Listing.ExportListing)},
 		{"POST", "/inventories/{id}/photos", GuardScopeOwnerW, false, h(d.Inventory.UploadPhoto)},
 		{"GET", "/inventories/{id}/photos/{photoId}/content", GuardScopeOwnerW, false, h(d.Inventory.PhotoContent)},
 		{"GET", "/tenants", GuardScopeOwnerW, false, h(d.Portfolio.ListTenants)},

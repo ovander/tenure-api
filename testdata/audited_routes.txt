@@ -22,7 +22,7 @@ POST /tenants
 PUT /tenants/{id}
 POST /leases
 PUT /leases/{id}
-POST /leases/{id}/transitions
+POST /leases/{id}/transitions +
 POST /leases/{id}/guarantees
 PUT /guarantees/{id}
 POST /guarantees/{id}/document
@@ -54,6 +54,7 @@ PUT /asset-photos/{id}
 DELETE /asset-photos/{id}
 POST /assets/{id}/listing
 PUT /listings/{id}
+POST /listings/{id}/issue
 POST /inventories/{id}/completions
 PUT /completions/{id} +
 POST /vetuste-grids

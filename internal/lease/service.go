@@ -140,8 +140,17 @@ type Service struct {
 	Issuer    document.Issuer
 	// Drafts drafts a captured inventory's items (internal/inventory).
 	Drafts Drafter
-	Now    func() time.Time
-	NewID  func() uuid.UUID
+	// Listings closes the issued listings of the assets of a lease being
+	// activated (internal/listing, Q-144); nil closes none.
+	Listings ListingCloser
+	Now      func() time.Time
+	NewID    func() uuid.UUID
+}
+
+// ListingCloser closes the issued listings of the assets of a lease being
+// activated, inside its transaction (RENT-SPEC-023, Q-144).
+type ListingCloser interface {
+	CloseFor(ctx context.Context, lease uuid.UUID, assets []uuid.UUID, by string) error
 }
 
 // NewService returns a service with the real clock and UUIDv7 ids.
@@ -567,6 +576,11 @@ func (s Service) Transition(ctx context.Context, p *auth.Principal, requestID st
 			}
 			if all := append(gen, act...); len(all) > 0 {
 				return all[0]
+			}
+			if s.Listings != nil {
+				if err := s.Listings.CloseFor(ctx, id, ids, p.Sub); err != nil {
+					return err
+				}
 			}
 		case ActionNotice:
 			if in.EndOn == nil || in.EndOn.Before(period.FromTime(cur.lease.StartOn)) {
