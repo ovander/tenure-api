@@ -1,9 +1,10 @@
 package overview
 
 import (
+	"slices"
+
 	"github.com/ovander/tenure-api/internal/money"
 	"github.com/ovander/tenure-api/internal/period"
-	"slices"
 )
 
 // Next-step action kinds besides the cockpit's anomaly kinds (RENT-FE-001
