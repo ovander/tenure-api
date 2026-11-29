@@ -205,3 +205,178 @@ func (Repository) RecentPhotos(ctx context.Context, since time.Time) ([]document
 	}
 	return out, nil
 }
+
+type listingRow struct {
+	ID           uuid.UUID  `gorm:"column:id;primaryKey"`
+	OwnerID      uuid.UUID  `gorm:"column:owner_id"`
+	AssetID      uuid.UUID  `gorm:"column:asset_id"`
+	State        string     `gorm:"column:state"`
+	Title        string     `gorm:"column:title"`
+	Body         string     `gorm:"column:body"`
+	AvailableOn  *time.Time `gorm:"column:available_on"`
+	Furnished    bool       `gorm:"column:furnished"`
+	RentCents    int64      `gorm:"column:rent_cents"`
+	ChargesCents int64      `gorm:"column:charges_cents"`
+	ChargesMode  string     `gorm:"column:charges_mode"`
+	DepositCents int64      `gorm:"column:deposit_cents"`
+	DocumentID   *uuid.UUID `gorm:"column:document_id"`
+	Number       string     `gorm:"column:number"`
+	IssuedAt     *time.Time `gorm:"column:issued_at"`
+	ClosedAt     *time.Time `gorm:"column:closed_at"`
+	Version      int        `gorm:"column:version"`
+	CreatedAt    time.Time  `gorm:"column:created_at"`
+	CreatedBy    string     `gorm:"column:created_by"`
+	UpdatedAt    time.Time  `gorm:"column:updated_at"`
+	UpdatedBy    string     `gorm:"column:updated_by"`
+}
+
+func (listingRow) TableName() string { return "listings" }
+
+type listingPhotoRow struct {
+	OwnerID   uuid.UUID `gorm:"column:owner_id"`
+	ListingID uuid.UUID `gorm:"column:listing_id"`
+	Source    string    `gorm:"column:source"`
+	PhotoID   uuid.UUID `gorm:"column:photo_id"`
+	Position  int       `gorm:"column:position"`
+}
+
+func (listingPhotoRow) TableName() string { return "listing_photos" }
+
+// LockListings serialises the drafts of an asset's listing until the
+// transaction ends.
+func (Repository) LockListings(ctx context.Context, asset uuid.UUID) error {
+	t, err := db.Tx(ctx)
+	if err != nil {
+		return err
+	}
+	return t.Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", "asset-listing:"+asset.String()).Error
+}
+
+// CurrentListing is an asset's draft, or else its last listing.
+func (Repository) CurrentListing(ctx context.Context, asset uuid.UUID) (listingRow, bool, error) {
+	t, err := db.Tx(ctx)
+	if err != nil {
+		return listingRow{}, false, err
+	}
+	var rows []listingRow
+	err = t.Where("asset_id = ?", asset).Order("state = 'draft' DESC, created_at DESC, id DESC").Limit(1).Find(&rows).Error
+	if err != nil || len(rows) == 0 {
+		return listingRow{}, false, err
+	}
+	return rows[0], true, nil
+}
+
+// Listing returns a listing by id.
+func (Repository) Listing(ctx context.Context, id uuid.UUID) (listingRow, bool, error) {
+	t, err := db.Tx(ctx)
+	if err != nil {
+		return listingRow{}, false, err
+	}
+	var rows []listingRow
+	if err := t.Where("id = ?", id).Limit(1).Find(&rows).Error; err != nil || len(rows) == 0 {
+		return listingRow{}, false, err
+	}
+	return rows[0], true, nil
+}
+
+// InsertListing records a new draft.
+func (Repository) InsertListing(ctx context.Context, r listingRow) error {
+	t, err := db.Tx(ctx)
+	if err != nil {
+		return err
+	}
+	return t.Create(&r).Error
+}
+
+// UpdateDraft changes a draft's terms when its version matches.
+func (Repository) UpdateDraft(ctx context.Context, r listingRow, version int) error {
+	t, err := db.Tx(ctx)
+	if err != nil {
+		return err
+	}
+	res := t.Model(&listingRow{}).Where("id = ? AND version = ? AND state = 'draft'", r.ID, version).Updates(map[string]any{
+		"title": r.Title, "body": r.Body, "available_on": r.AvailableOn, "furnished": r.Furnished, "rent_cents": r.RentCents,
+		"charges_cents": r.ChargesCents, "charges_mode": r.ChargesMode, "deposit_cents": r.DepositCents,
+		"version": version + 1, "updated_at": r.UpdatedAt, "updated_by": r.UpdatedBy})
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return invariant.ErrStale
+	}
+	return nil
+}
+
+// ListingPhotos returns a listing's photos, in order.
+func (Repository) ListingPhotos(ctx context.Context, listing uuid.UUID) ([]listingPhotoRow, error) {
+	t, err := db.Tx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rows []listingPhotoRow
+	err = t.Where("listing_id = ?", listing).Order("position").Find(&rows).Error
+	return rows, err
+}
+
+// ReplaceListingPhotos sets a draft's photos.
+func (Repository) ReplaceListingPhotos(ctx context.Context, listing uuid.UUID, rows []listingPhotoRow) error {
+	t, err := db.Tx(ctx)
+	if err != nil {
+		return err
+	}
+	if err := t.Where("listing_id = ?", listing).Delete(&listingPhotoRow{}).Error; err != nil {
+		return err
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	return t.Create(&rows).Error
+}
+
+// PreviousTerms are the terms of the asset's latest lease, out of draft,
+// that a new listing starts from.
+type PreviousTerms struct {
+	RentCents      int64
+	ProvisionCents int64
+	DepositCents   int64
+	Kind           string
+}
+
+// LastLeaseTerms returns the terms of the latest lease of an asset that left
+// its draft state.
+func (Repository) LastLeaseTerms(ctx context.Context, asset uuid.UUID) (PreviousTerms, bool, error) {
+	t, err := db.Tx(ctx)
+	if err != nil {
+		return PreviousTerms{}, false, err
+	}
+	var rows []PreviousTerms
+	err = t.Raw(`SELECT l.rent_cents, l.provision_cents, l.deposit_cents, l.kind::text AS kind
+		FROM leases l JOIN lease_assets la ON la.lease_id = l.id
+		WHERE la.asset_id = ? AND l.state <> 'draft'
+		ORDER BY l.start_on DESC, l.id DESC LIMIT 1`, asset).Scan(&rows).Error
+	if err != nil || len(rows) == 0 {
+		return PreviousTerms{}, false, err
+	}
+	return rows[0], true, nil
+}
+
+// ExitPhotos returns the photos of the asset's own rooms in its latest
+// signed or issued exit inventory: the ones a listing may show beside the
+// gallery.
+func (Repository) ExitPhotos(ctx context.Context, asset uuid.UUID) ([]uuid.UUID, error) {
+	t, err := db.Tx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var ids []uuid.UUID
+	err = t.Raw(`WITH last_exit AS (
+			SELECT i.id FROM inventories i JOIN lease_assets la ON la.lease_id = i.lease_id
+			WHERE la.asset_id = ? AND i.kind = 'exit' AND i.state IN ('signed', 'issued')
+			ORDER BY i.done_on DESC, i.id DESC LIMIT 1)
+		SELECT p.id FROM inventory_photos p
+		JOIN inventory_items it ON it.id = p.item_id
+		JOIN asset_rooms r ON r.id = it.room_id
+		WHERE p.inventory_id = (SELECT id FROM last_exit) AND r.asset_id = ?
+		ORDER BY it.position, p.created_at, p.id`, asset, asset).Scan(&ids).Error
+	return ids, err
+}
