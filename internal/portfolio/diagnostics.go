@@ -57,6 +57,10 @@ type diagnosticRow struct {
 	DoneOn            *time.Time `gorm:"column:done_on"`
 	ValidUntil        *time.Time `gorm:"column:valid_until"`
 	Result            string     `gorm:"column:result"`
+	GESClass          *string    `gorm:"column:ges_class"`
+	EnergyCostLow     *int64     `gorm:"column:energy_cost_low_cents"`
+	EnergyCostHigh    *int64     `gorm:"column:energy_cost_high_cents"`
+	EnergyCostYear    *int       `gorm:"column:energy_cost_year"`
 	NotRequiredReason string     `gorm:"column:not_required_reason"`
 	DocumentID        *uuid.UUID `gorm:"column:document_id"`
 	Version           int        `gorm:"column:version"`
@@ -78,9 +82,20 @@ type DiagnosticInput struct {
 	// it and the legal validity in legal_params.
 	ValidUntil *period.Date `json:"valid_until" swaggertype:"string" format:"date"`
 	// Result is the energy class (A to G) for a DPE, free text otherwise.
-	Result            string     `json:"result" example:"D"`
-	NotRequiredReason string     `json:"not_required_reason"`
-	DocumentID        *uuid.UUID `json:"document_id"`
+	Result string `json:"result" example:"D"`
+	// GESClass is a DPE's greenhouse-gas class (A to G), which a listing
+	// shows (Q-144).
+	GESClass *string `json:"ges_class,omitempty" example:"C"`
+	// EnergyCostLowCents and EnergyCostHighCents are a DPE's estimate of
+	// annual energy costs, with the year of the prices it is based on
+	// (EnergyCostYear), which a listing shows (Q-144). On an update, a DPE
+	// whose date is unchanged keeps the GES class and the estimate it does
+	// not restate.
+	EnergyCostLowCents  *int64     `json:"energy_cost_low_cents,omitempty"`
+	EnergyCostHighCents *int64     `json:"energy_cost_high_cents,omitempty"`
+	EnergyCostYear      *int       `json:"energy_cost_year,omitempty" example:"2023"`
+	NotRequiredReason   string     `json:"not_required_reason"`
+	DocumentID          *uuid.UUID `json:"document_id"`
 }
 
 // DiagnosticView is a diagnostic as the API returns it.
@@ -144,8 +159,9 @@ func (s Service) withExpiry(ctx context.Context, vs []DiagnosticView) error {
 
 func diagnosticView(d diagnosticRow) DiagnosticView {
 	v := DiagnosticView{ID: d.ID, AssetID: d.AssetID, Version: d.Version, CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
-		DiagnosticInput: DiagnosticInput{Kind: DiagnosticKind(d.Kind), Result: d.Result, NotRequiredReason: d.NotRequiredReason,
-			DocumentID: d.DocumentID}}
+		DiagnosticInput: DiagnosticInput{Kind: DiagnosticKind(d.Kind), Result: d.Result, GESClass: d.GESClass,
+			EnergyCostLowCents: d.EnergyCostLow, EnergyCostHighCents: d.EnergyCostHigh, EnergyCostYear: d.EnergyCostYear,
+			NotRequiredReason: d.NotRequiredReason, DocumentID: d.DocumentID}}
 	if d.DoneOn != nil {
 		x := period.FromTime(*d.DoneOn)
 		v.DoneOn = &x
@@ -185,12 +201,47 @@ func (s Service) validateDiagnostic(in *DiagnosticInput) invariant.Fields {
 		if len(in.Result) != 1 || !strings.Contains(DPEClasses, in.Result) {
 			f.Add("result", "La classe énergétique du DPE est attendue (A à G).")
 		}
+		if in.GESClass != nil {
+			g := strings.ToUpper(strings.TrimSpace(*in.GESClass))
+			in.GESClass = &g
+			if len(g) != 1 || !strings.Contains(DPEClasses, g) {
+				f.Add("ges_class", "La classe GES du DPE est attendue (A à G).")
+			}
+		}
+		lo, hi, yr := in.EnergyCostLowCents, in.EnergyCostHighCents, in.EnergyCostYear
+		switch {
+		case lo == nil && hi == nil && yr == nil:
+		case lo == nil || hi == nil || yr == nil:
+			f.Add("energy_cost_low_cents", "L’estimation des coûts annuels d’énergie comprend un montant bas, un montant haut et l’année des prix.")
+		case *lo < 0 || *hi < *lo:
+			f.Add("energy_cost_high_cents", "Le montant haut de l’estimation est au moins égal au montant bas, qui est positif ou nul.")
+		case *yr < 2000 || *yr > today.Year:
+			f.Add("energy_cost_year", "L’année des prix de l’estimation est passée ou en cours.")
+		}
+	} else if in.GESClass != nil || in.EnergyCostLowCents != nil || in.EnergyCostHighCents != nil || in.EnergyCostYear != nil {
+		f.Add("ges_class", "La classe GES et l’estimation des coûts d’énergie appartiennent à un DPE réalisé.")
 	}
 	return f
 }
 
+// keepDPEFigures carries over the GES class and the energy-cost estimate a
+// DPE update does not restate, as long as it is the same report (same date):
+// a client that does not know these fields never erases them.
+func keepDPEFigures(d *diagnosticRow, cur diagnosticRow) {
+	if d.Kind != string(DiagnosticDPE) || d.DoneOn == nil || cur.DoneOn == nil || !d.DoneOn.Equal(*cur.DoneOn) {
+		return
+	}
+	if d.GESClass == nil {
+		d.GESClass = cur.GESClass
+	}
+	if d.EnergyCostLow == nil && d.EnergyCostHigh == nil && d.EnergyCostYear == nil {
+		d.EnergyCostLow, d.EnergyCostHigh, d.EnergyCostYear = cur.EnergyCostLow, cur.EnergyCostHigh, cur.EnergyCostYear
+	}
+}
+
 func diagnosticRowFrom(in DiagnosticInput) diagnosticRow {
-	d := diagnosticRow{Kind: string(in.Kind), Result: in.Result, NotRequiredReason: in.NotRequiredReason, DocumentID: in.DocumentID}
+	d := diagnosticRow{Kind: string(in.Kind), Result: in.Result, GESClass: in.GESClass, EnergyCostLow: in.EnergyCostLowCents,
+		EnergyCostHigh: in.EnergyCostHighCents, EnergyCostYear: in.EnergyCostYear, NotRequiredReason: in.NotRequiredReason, DocumentID: in.DocumentID}
 	if in.DoneOn != nil {
 		t := in.DoneOn.Time()
 		d.DoneOn = &t
@@ -333,6 +384,7 @@ func (s Service) UpdateDiagnostic(ctx context.Context, p *auth.Principal, reques
 		d := diagnosticRowFrom(in)
 		d.ID, d.OwnerID, d.AssetID, d.Version = id, cur.OwnerID, cur.AssetID, version+1
 		d.CreatedAt, d.CreatedBy, d.UpdatedAt, d.UpdatedBy = cur.CreatedAt, cur.CreatedBy, s.now(), p.Sub
+		keepDPEFigures(&d, cur)
 		if err := s.Repo.UpdateDiagnostic(ctx, d, version); err != nil {
 			return err
 		}
@@ -395,8 +447,10 @@ func (Repository) UpdateDiagnostic(ctx context.Context, d diagnosticRow, version
 		return err
 	}
 	res := t.Model(&diagnosticRow{}).Where("id = ? AND version = ?", d.ID, version).Updates(map[string]any{
-		"done_on": d.DoneOn, "valid_until": d.ValidUntil, "result": d.Result, "not_required_reason": d.NotRequiredReason,
-		"document_id": d.DocumentID, "version": version + 1, "updated_at": d.UpdatedAt, "updated_by": d.UpdatedBy,
+		"done_on": d.DoneOn, "valid_until": d.ValidUntil, "result": d.Result, "ges_class": d.GESClass,
+		"energy_cost_low_cents": d.EnergyCostLow, "energy_cost_high_cents": d.EnergyCostHigh, "energy_cost_year": d.EnergyCostYear,
+		"not_required_reason": d.NotRequiredReason,
+		"document_id":         d.DocumentID, "version": version + 1, "updated_at": d.UpdatedAt, "updated_by": d.UpdatedBy,
 	})
 	if res.Error != nil {
 		return res.Error

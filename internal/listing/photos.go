@@ -18,7 +18,9 @@ import (
 	"github.com/ovander/tenure-api/internal/document"
 	"github.com/ovander/tenure-api/internal/invariant"
 	"github.com/ovander/tenure-api/internal/inventory"
+	"github.com/ovander/tenure-api/internal/params"
 	"github.com/ovander/tenure-api/internal/period"
+	"github.com/ovander/tenure-api/internal/portfolio"
 )
 
 // maxCaption is the longest caption a photo takes (asset_photos.caption).
@@ -26,11 +28,13 @@ const maxCaption = 200
 
 // Service serves the listing module with the API role.
 type Service struct {
-	DB     *db.DB
-	Repo   Repository
-	Photos inventory.PhotoStore
-	Now    func() time.Time
-	NewID  func() uuid.UUID
+	DB        *db.DB
+	Repo      Repository
+	Photos    inventory.PhotoStore
+	Portfolio portfolio.Service
+	Params    params.Repository
+	Now       func() time.Time
+	NewID     func() uuid.UUID
 }
 
 func (s Service) now() time.Time { return s.Now().UTC().Truncate(time.Microsecond) }

@@ -1337,6 +1337,126 @@
                 }
             }
         },
+        "/assets/{id}/listing": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The asset's draft, or else its last issued listing. A draft carries its checks as of today: each mandatory mention missing or inconsistent with the asset, and whether the dwelling may be let at all (RENT-SPEC-023, Q-144). 404 when the asset has no listing yet. Not for an accountant.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "listing"
+                ],
+                "summary": "Read an asset's listing",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "asset id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "owner scope",
+                        "name": "X-Owner-Scope",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/listing.View"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/problem.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/problem.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/problem.Body"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Prefilled from the asset (furnished), its latest lease out of draft (rent, provision as charges, deposit) and its gallery, the cover first. One draft per asset: an asset that has one gets it back with 200. Not for an accountant.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "listing"
+                ],
+                "summary": "Open a draft listing on an asset",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "asset id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "owner scope",
+                        "name": "X-Owner-Scope",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/listing.View"
+                        }
+                    },
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/listing.View"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/problem.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/problem.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/problem.Body"
+                        }
+                    }
+                }
+            }
+        },
         "/assets/{id}/photos": {
             "get": {
                 "security": [
@@ -10970,6 +11090,119 @@
                 }
             }
         },
+        "/listings/{id}": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Its terms and the photos it shows, chosen among the asset's gallery and its last exit inventory, in order, when its version matches. An issued listing no longer changes (409 listing/not-draft). Not for an accountant.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "listing"
+                ],
+                "summary": "Change a draft listing",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "listing id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "current version",
+                        "name": "If-Match",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "terms and photos",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/listing.DraftInput"
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "owner scope",
+                        "name": "X-Owner-Scope",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/listing.View"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/problem.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/problem.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/problem.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/problem.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/problem.Body"
+                        }
+                    },
+                    "412": {
+                        "description": "Precondition Failed",
+                        "schema": {
+                            "$ref": "#/definitions/problem.Body"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/problem.Body"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/problem.Body"
+                        }
+                    },
+                    "428": {
+                        "description": "Precondition Required",
+                        "schema": {
+                            "$ref": "#/definitions/problem.Body"
+                        }
+                    }
+                }
+            }
+        },
         "/loans": {
             "get": {
                 "security": [
@@ -20573,6 +20806,150 @@
                 }
             }
         },
+        "listing.ChargesMode": {
+            "type": "string",
+            "enum": [
+                "provision",
+                "flat"
+            ],
+            "x-enum-varnames": [
+                "ChargesProvision",
+                "ChargesFlat"
+            ]
+        },
+        "listing.Checks": {
+            "type": "object",
+            "properties": {
+                "forbidden": {
+                    "$ref": "#/definitions/listing.Problem"
+                },
+                "mentions": {
+                    "$ref": "#/definitions/listing.Mentions"
+                },
+                "missing": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/listing.Problem"
+                    }
+                },
+                "ready": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "listing.ChosenPhoto": {
+            "type": "object",
+            "properties": {
+                "photo_id": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string",
+                    "enum": [
+                        "asset",
+                        "inventory"
+                    ]
+                }
+            }
+        },
+        "listing.DraftInput": {
+            "type": "object",
+            "properties": {
+                "available_on": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "body": {
+                    "type": "string"
+                },
+                "charges_cents": {
+                    "type": "integer"
+                },
+                "charges_mode": {
+                    "enum": [
+                        "provision",
+                        "flat"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/listing.ChargesMode"
+                        }
+                    ]
+                },
+                "deposit_cents": {
+                    "type": "integer"
+                },
+                "furnished": {
+                    "type": "boolean"
+                },
+                "photos": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/listing.ChosenPhoto"
+                    }
+                },
+                "rent_cents": {
+                    "type": "integer"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "listing.Mentions": {
+            "type": "object",
+            "properties": {
+                "deposit_cap_cents": {
+                    "type": "integer"
+                },
+                "dpe_expires_on": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "energy_class": {
+                    "type": "string"
+                },
+                "energy_cost_high_cents": {
+                    "type": "integer"
+                },
+                "energy_cost_low_cents": {
+                    "type": "integer"
+                },
+                "energy_cost_year": {
+                    "type": "integer"
+                },
+                "excessive_wording": {
+                    "type": "string"
+                },
+                "ges_class": {
+                    "type": "string"
+                },
+                "main_rooms": {
+                    "type": "integer"
+                },
+                "reference_rent_cents": {
+                    "type": "integer"
+                },
+                "reference_rent_max_cents": {
+                    "type": "integer"
+                },
+                "reference_rent_max_per_m2_cents": {
+                    "type": "integer"
+                },
+                "reference_rent_per_m2_cents": {
+                    "type": "integer"
+                },
+                "rent_controlled": {
+                    "type": "boolean"
+                },
+                "surface_hundredths_m2": {
+                    "type": "integer"
+                },
+                "total_cents": {
+                    "type": "integer"
+                }
+            }
+        },
         "listing.PhotoInput": {
             "type": "object",
             "properties": {
@@ -20618,6 +20995,97 @@
                     "type": "integer"
                 },
                 "width": {
+                    "type": "integer"
+                }
+            }
+        },
+        "listing.Problem": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "ges_class"
+                },
+                "detail": {
+                    "type": "string"
+                }
+            }
+        },
+        "listing.View": {
+            "type": "object",
+            "properties": {
+                "asset_id": {
+                    "type": "string"
+                },
+                "available_on": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "body": {
+                    "type": "string"
+                },
+                "charges_cents": {
+                    "type": "integer"
+                },
+                "charges_mode": {
+                    "enum": [
+                        "provision",
+                        "flat"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/listing.ChargesMode"
+                        }
+                    ]
+                },
+                "checks": {
+                    "$ref": "#/definitions/listing.Checks"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "deposit_cents": {
+                    "type": "integer"
+                },
+                "document_id": {
+                    "type": "string"
+                },
+                "furnished": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "issued_at": {
+                    "type": "string"
+                },
+                "number": {
+                    "type": "string"
+                },
+                "photos": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/listing.ChosenPhoto"
+                    }
+                },
+                "rent_cents": {
+                    "type": "integer"
+                },
+                "state": {
+                    "type": "string",
+                    "enum": [
+                        "draft",
+                        "issued",
+                        "closed"
+                    ]
+                },
+                "title": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "version": {
                     "type": "integer"
                 }
             }
@@ -22205,6 +22673,11 @@
                 "lot": {
                     "type": "string"
                 },
+                "main_rooms": {
+                    "description": "MainRooms is the number of main rooms (pièces principales), which a\nlisting shows (Q-144). An update that does not restate it keeps it.",
+                    "type": "integer",
+                    "example": 3
+                },
                 "parent_asset_id": {
                     "type": "string"
                 },
@@ -22290,6 +22763,11 @@
                 "lot": {
                     "type": "string"
                 },
+                "main_rooms": {
+                    "description": "MainRooms is the number of main rooms (pièces principales), which a\nlisting shows (Q-144). An update that does not restate it keeps it.",
+                    "type": "integer",
+                    "example": 3
+                },
                 "parent_asset_id": {
                     "type": "string"
                 },
@@ -22357,6 +22835,22 @@
                     "type": "string",
                     "format": "date"
                 },
+                "energy_cost_high_cents": {
+                    "type": "integer"
+                },
+                "energy_cost_low_cents": {
+                    "description": "EnergyCostLowCents and EnergyCostHighCents are a DPE's estimate of\nannual energy costs, with the year of the prices it is based on\n(EnergyCostYear), which a listing shows (Q-144). On an update, a DPE\nwhose date is unchanged keeps the GES class and the estimate it does\nnot restate.",
+                    "type": "integer"
+                },
+                "energy_cost_year": {
+                    "type": "integer",
+                    "example": 2023
+                },
+                "ges_class": {
+                    "description": "GESClass is a DPE's greenhouse-gas class (A to G), which a listing\nshows (Q-144).",
+                    "type": "string",
+                    "example": "C"
+                },
                 "kind": {
                     "enum": [
                         "dpe",
@@ -22422,10 +22916,26 @@
                     "type": "string",
                     "format": "date"
                 },
+                "energy_cost_high_cents": {
+                    "type": "integer"
+                },
+                "energy_cost_low_cents": {
+                    "description": "EnergyCostLowCents and EnergyCostHighCents are a DPE's estimate of\nannual energy costs, with the year of the prices it is based on\n(EnergyCostYear), which a listing shows (Q-144). On an update, a DPE\nwhose date is unchanged keeps the GES class and the estimate it does\nnot restate.",
+                    "type": "integer"
+                },
+                "energy_cost_year": {
+                    "type": "integer",
+                    "example": 2023
+                },
                 "expires_on": {
                     "description": "ExpiresOn is the last day the diagnostic is valid, when it expires:\nthe earlier of valid_until and its legal validity from legal_params\n(an ERP is valid 6 months whatever its report says), as the lease\nblockers and the calendar read it.",
                     "type": "string",
                     "format": "date"
+                },
+                "ges_class": {
+                    "description": "GESClass is a DPE's greenhouse-gas class (A to G), which a listing\nshows (Q-144).",
+                    "type": "string",
+                    "example": "C"
                 },
                 "id": {
                     "type": "string"
