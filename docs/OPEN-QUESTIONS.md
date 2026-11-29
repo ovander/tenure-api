@@ -8,9 +8,52 @@ spec in the same PR and mark the entry **Answered**, with the date.
 Status: **Open** (provisional reading applies), **Needs answer** (blocks the slice named),
 **Answered**.
 
+## Triage for the 1.0 gate (2026-11-29)
+
+The 120 entries still Open (or Needs answer) on 2026-11-29, sorted for the phase 1 gate
+(`docs/gates/phase-1.md`). Their provisional readings are built and tested; a status changes only
+when the owner answers. One stale entry, Q-01, is marked Answered: the owner confirmed it on
+2026-11-01.
+
+**A. For the owner before 1.0: phase 1 rules that move an amount or a legal duty (18).** Read
+each provisional reading below and answer « oui » or the change. The others can stay as they are.
+
+| Entry | What to confirm |
+| --- | --- |
+| Q-11 | A month's rent is prorated over the actual days of the calendar month, the start and end days both counted, rent and provision each rounded to the cent |
+| Q-13, Q-52 | An IRL revision never creates arrears for past months; when it is due, from which period it applies |
+| Q-15 | Charges are allocated by days of occupation; the vacancy keeps the rounding remainder as non-recoverable |
+| Q-16 | A late regularisation is spread automatically in 12 instalments (the spec), where the law gives them on the tenant's request |
+| Q-26 | A box let alone has no legal deposit cap; a warning shows above 2 months |
+| Q-33, Q-34 | The rent-control ceiling: keyed by the asset's zone and category; a rent already above it is not raised by a revision |
+| Q-37 | A co-owner does not read the audit trail (RENT-BE-001), though RENT-FE-001 lets them |
+| Q-45 | Tenants receive their documents as PDF attachments, never as a link, until the tenant portal |
+| Q-54 | The 10-year retention: its legal source (`source_url`) is still to be given |
+| Q-65 | A payment is split between rent and provision in proportion to the rent call's lines for the 2044 |
+| Q-73 | Required diagnostics: every kind for a dwelling unless declared not required, the ERP for a box; validity periods; legal review still due |
+| Q-10, Q-89 | Deficits: carried forward oldest first, expired ones dropped; micro-foncier keeps the prior deficits unused |
+| Q-87 | A co-owned asset's figures: each owner's summary on their own share, no summary across scopes |
+| Q-88 | The tax summary counts payments by date received and charges by date paid; a year issued is final |
+| Q-136 | Two 2026 tax measures not modelled (the doubled deficit cap for energy renovation, the statut du bailleur privé): the owner adds them on the form |
+
+**B. Phase 1, built and tested, no decision needed (71).** Technical choices (migrations,
+logging, roles, numbering, archive, deploy, backups) and readings applied since their slice:
+Q-04, Q-06, Q-14, Q-17, Q-18, Q-19, Q-20, Q-21, Q-22, Q-23, Q-24, Q-25, Q-30, Q-35, Q-36, Q-39,
+Q-40, Q-41, Q-42, Q-43, Q-44, Q-46, Q-47, Q-48, Q-49, Q-50, Q-51, Q-53, Q-55, Q-56, Q-57, Q-58,
+Q-59, Q-60, Q-61, Q-62, Q-63, Q-64, Q-66, Q-67, Q-68, Q-69, Q-70, Q-71, Q-72, Q-74, Q-75, Q-76,
+Q-77, Q-78, Q-79, Q-80, Q-81, Q-82, Q-83, Q-84, Q-86, Q-90, Q-91, Q-92, Q-93, Q-94, Q-95, Q-96,
+Q-97, Q-98, Q-100, Q-103, Q-104, Q-105, Q-106. The owner may reopen any of them. Q-20's real
+golden cases are added at the gate, anonymised.
+
+**C. Later phases (29).** Inventories, lease end, recovery, bank, loans, dashboard, maintenance,
+LMNP and SCI: Q-107 to Q-135. They wait for their own phase's gate.
+
+**D. Not blocking.** Q-38 (RustFS in development and tests while no MinIO image can be pulled)
+concerns only the dev stack; production uses Scaleway's S3 (OD-04).
+
 ## Identity and security
 
-**Q-01 Socrate dev values — Open (slice 2), values to follow from the owner.** The issuer URL, API audience, role claim and step-up
+**Q-01 Socrate dev values — Answered 2026-11-01 (renamed by Q-99, 2026-11-03).** The issuer URL, API audience, role claim and step-up
 value were not supplied. Provisional: `TENURE_SOCRATE_ISSUER`, `TENURE_SOCRATE_JWKS_URL`,
 `TENURE_SOCRATE_AUDIENCE` and `TENURE_SOCRATE_ADMIN_ROLE` are required and have no default, so
 `tenure serve` refuses to start without them. `.env.example` holds obvious placeholders. The

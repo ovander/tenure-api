@@ -261,7 +261,9 @@ variant; documents are French only.
   corrupted object is caught by `archive.verify`; retention deletes nothing.
 - **Accept (phase 1 gate)**: on the owner's real portfolio: one real monthly run for every
   asset, one real tax summary accepted, hash chain verified over one real month, ASVS L2
-  checklist signed off.
+  checklist signed off. The procedure and its sign-off record are in `docs/gates/phase-1.md`;
+  the open questions to settle first are group A of `docs/OPEN-QUESTIONS.md` « Triage for the
+  1.0 gate ».
 
 ---
 
