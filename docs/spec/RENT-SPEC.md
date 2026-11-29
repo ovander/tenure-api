@@ -47,6 +47,7 @@ Tenure (product name decided on 2026-11-01) manages a small portfolio of rented 
 | RENT-SPEC-020 | Assisted document capture | 4 |
 | RENT-SPEC-021 | Engineering governance | all |
 | RENT-SPEC-022 | Security and audit trail | 1, day 1 |
+| RENT-SPEC-023 | Reletting a vacant asset | 2 |
 
 Each section is the high-level spec of its document; detailed specs (API, schema, UI) are derived from them and cross-reference these ids.
 
@@ -387,6 +388,37 @@ Every phase ships with the same artefacts, so the product stays verifiable and o
 - Threat model reviewed per phase (tenant data, documents, payments); AI security audit in CI; backup and restore runbook tested twice a year.
 - Observability: job log, failed-run alerts, document generation metrics; status page for the tenant portal from phase 4.
 
+## RENT-SPEC-023 — Reletting a vacant asset (phase 2)
+
+A vacant asset is put back on the market from Tenure. The steps to take show on the asset's « Prochaine étape » card. The asset keeps its photos, and its listing (annonce) is checked against the mentions the law requires before it is used. Tenure does not publish to listing portals: it produces the text and the photos, and the owner posts them.
+
+**Slice 1 — photos, listing, steps** (owner, 2026-11-29, Q-144)
+
+- **Asset photos.** A gallery on the asset, separate from the inventories. Photos go through the same pipeline as inventory photos: quarantine, ClamAV, metadata stripped (no GPS position), archived. Each photo has a caption and an order, and one photo is the cover. A photo is removed from the gallery, never edited.
+- **Listing.** One listing in progress per asset, in a draft state, and the listings already used are kept. Its fields:
+  - the title, the text, the available-from date, furnished or not;
+  - the rent excluding charges, the charges with their mode (provision or flat rate), the deposit;
+  - the surface and the number of rooms, both from the asset;
+  - the photos, chosen among the asset's photos and those of its last exit inventory.
+  - **No agency fees:** the owner lets directly.
+- **Checks before « prête ».** A listing becomes ready only when its mandatory mentions are present and consistent with the asset:
+  - the energy class and the greenhouse-gas class from a valid DPE, with the estimate of annual energy costs;
+  - the wording « logement à consommation énergétique excessive » where the class requires it;
+  - in a rent-controlled zone, the reference rent and the increased reference rent, and the rent within the ceiling;
+  - the deposit within its cap.
+
+  A dwelling whose DPE class may no longer be let is refused. Every threshold, wording and class lives in `legal_params` (`listing`).
+- **When it is ready, the listing is archived.** It is issued as a PDF (class `listing`, series AN) with its photos, and exported as text and photos for posting. A listing does not change once issued; a new draft replaces it. It is closed when a lease of the asset is activated.
+- **Steps (« Remettre en location »).** On a vacant asset, the next steps show in order, each linking to the screen where it is done:
+  1. the diagnostics, valid or missing;
+  2. the layout described;
+  3. the rent checked (zone ceiling, rent of the previous lease under the relocation rule);
+  4. at least one photo;
+  5. the listing ready;
+  6. the lease to create.
+
+**Slice 2 — candidate files** (after slice 1, owner 2026-11-29): RENT-SPEC-009's candidate file, linked to the asset's listing: the documents allowed by décret 2015-1437, the completeness and rent-to-income ratio, the file of a rejected candidate deleted after three months with only a dated trace kept, and the chosen candidate becoming the draft lease's tenant.
+
 ## RENT-SPEC-022 — Security and audit trail (phase 1, day 1)
 
 From the first release every business change is recorded in an append-only, hash-chained audit log, and the application meets OWASP ASVS level 2 and RGPD obligations; neither is deferred to a later phase.
@@ -461,3 +493,4 @@ From the first release every business change is recorded in an append-only, hash
 | 2026-11-01 | 1.1 | Implementation feedback (OPEN-QUESTIONS Q-02, Q-07, Q-08, Q-12): 2044 line map corrected to the real form, provisional charges excluded from income, IRL cap moved to legal\_params, step-up defined by auth\_time and amr |
 | 2026-11-01 | 1.2 | Implementation feedback (OPEN-QUESTIONS Q-27, Q-28, Q-29, Q-31, Q-32): 222 per local, rent control as three dated rules (irl\_cap, zone ceiling, relocation rule), 229/230 non-recoverable shares, parameters keyed by income year, consistent ownership shares per lease |
 | 2026-11-01 | 1.3 | Browser login through a Backend-for-Frontend (backendkit bff): no token in the browser, session cookie and CSRF (RENT-SPEC-022) |
+| 2026-11-29 | 1.4 | RENT-SPEC-023 reletting a vacant asset: slice 1 (asset photos, the listing checked against its mandatory mentions, the steps on the vacant asset), then slice 2 (candidate files), Q-144 |
