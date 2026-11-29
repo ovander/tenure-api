@@ -93,6 +93,10 @@ func TestNextAsset(t *testing.T) {
 		{"an expiry already a missing diagnostic", NextAsset{ID: "A1", Let: true, Diagnostics: []BlockerOf{{Ref: "dpe"}}}, []Anomaly{dup},
 			[]string{ActDiagnosticMissing}},
 		{"a draft without a layout", NextAsset{ID: "A1", DraftWithoutLayout: "L2"}, nil, []string{ActLeaseCreate, ActLayout}},
+		// A lease filed under its apartment A1 also covers its box A2: the
+		// box shows the lease's arrears too (Graphify, #295).
+		{"a box of a lease in arrears filed under its apartment", NextAsset{ID: "A2", Let: true, Leases: []string{"L1"}},
+			[]Anomaly{leaseOf, leaseIRL}, []string{KindPaymentOverdue}},
 		{"let, nothing to do", NextAsset{ID: "A1", Let: true}, nil, []string{}},
 	} {
 		a := c.a

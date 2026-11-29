@@ -194,6 +194,24 @@ func TestOverview(t *testing.T) {
 	if !arrears {
 		t.Errorf("the asset does not show its lease's arrears: %+v", next.Actions)
 	}
+	// The lease's box, filed under its apartment, shows its arrears too
+	// (Graphify, #295).
+	var box idv
+	call(t, "POST", "/assets", req{tok: tok, body: map[string]any{"kind": "box", "address": "4 rue C, Lyon", "lot": "B"}}).json(t, &box)
+	superExec(t, `INSERT INTO lease_assets (lease_id, asset_id, owner_id) VALUES ($1, $2, $3)`, l1.ID, box.ID, owner.ID)
+	next.Actions = nil
+	if r := call(t, "GET", "/overview/next?asset_id="+box.ID, req{tok: tok}); r.Status != 200 {
+		t.Fatalf("box next steps: %d %s", r.Status, r.Body)
+	} else {
+		r.json(t, &next)
+	}
+	arrears = false
+	for _, x := range next.Actions {
+		arrears = arrears || (x.Kind == "payment_overdue" && x.LeaseID == l1.ID)
+	}
+	if !arrears {
+		t.Errorf("the lease's box does not show its arrears: %+v", next.Actions)
+	}
 	// 3. Paid: the receipt awaited within the delay, then late, then issued.
 	var pay struct {
 		Matches []struct {

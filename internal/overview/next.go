@@ -3,6 +3,7 @@ package overview
 import (
 	"github.com/ovander/tenure-api/internal/money"
 	"github.com/ovander/tenure-api/internal/period"
+	"slices"
 )
 
 // Next-step action kinds besides the cockpit's anomaly kinds (RENT-FE-001
@@ -45,6 +46,9 @@ type NextAsset struct {
 	// DraftWithoutLayout is a draft lease of the asset while the asset has
 	// no layout to inventory from.
 	DraftWithoutLayout string `json:"draft_without_layout,omitempty"`
+	// Leases are the leases covering the asset, any state: a lease's arrears
+	// show on each of its assets, not only on the one it is filed under.
+	Leases []string `json:"leases,omitempty"`
 }
 
 // DateItem is the next calendar date of a lease or an asset.
@@ -190,7 +194,7 @@ func Next(f NextFacts) NextView {
 			// Its leases' arrears show on the asset too, one item per lease as
 			// in the cockpit (Q-142).
 			if x.Kind == KindPaymentOverdue {
-				return x.AssetID == a.ID
+				return x.AssetID == a.ID || slices.Contains(a.Leases, x.LeaseID)
 			}
 			return x.AssetID == a.ID && x.LeaseID == "" && (x.Kind == KindRegularisationDue ||
 				(x.Kind == KindDiagnosticExpiring && !seen[x.Ref]))
