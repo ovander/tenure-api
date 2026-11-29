@@ -1,6 +1,8 @@
 package overview
 
 import (
+	"slices"
+
 	"github.com/ovander/tenure-api/internal/money"
 	"github.com/ovander/tenure-api/internal/period"
 )
@@ -45,6 +47,9 @@ type NextAsset struct {
 	// DraftWithoutLayout is a draft lease of the asset while the asset has
 	// no layout to inventory from.
 	DraftWithoutLayout string `json:"draft_without_layout,omitempty"`
+	// Leases are the leases covering the asset, any state: a lease's arrears
+	// show on each of its assets, not only on the one it is filed under.
+	Leases []string `json:"leases,omitempty"`
 }
 
 // DateItem is the next calendar date of a lease or an asset.
@@ -78,8 +83,10 @@ type Action struct {
 	// Diagnostic is the diagnostic kind a blocker is about.
 	Diagnostic  string      `json:"diagnostic,omitempty" enums:"dpe,erp,electricity,gas,lead,asbestos"`
 	AmountCents money.Cents `json:"amount_cents,omitempty"`
-	Since       period.Date `json:"since" swaggertype:"string" format:"date"`
-	Days        int         `json:"days"`
+	// Count is the number of overdue rent calls a payment_overdue groups.
+	Count int         `json:"count,omitempty"`
+	Since period.Date `json:"since" swaggertype:"string" format:"date"`
+	Days  int         `json:"days"`
 }
 
 // NextView is the next steps of a lease or an asset, the first one first,
@@ -185,6 +192,11 @@ func Next(f NextFacts) NextView {
 			add(Anomaly{Kind: ActDiagnosticMissing, Severity: SeverityToAct, AssetID: a.ID, Ref: b.Ref, Diagnostic: b.Ref})
 		}
 		about(func(x Anomaly) bool {
+			// Its leases' arrears show on the asset too, one item per lease as
+			// in the cockpit (Q-142).
+			if x.Kind == KindPaymentOverdue {
+				return x.AssetID == a.ID || slices.Contains(a.Leases, x.LeaseID)
+			}
 			return x.AssetID == a.ID && x.LeaseID == "" && (x.Kind == KindRegularisationDue ||
 				(x.Kind == KindDiagnosticExpiring && !seen[x.Ref]))
 		})

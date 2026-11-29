@@ -195,8 +195,8 @@
         "severity": "to_act",
         "lease_id": "l2",
         "asset_id": "a2",
-        "document_id": "c0",
         "amount_cents": 45000,
+        "count": 1,
         "since": "2026-10-10",
         "days": 36
       },

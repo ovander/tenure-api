@@ -97,7 +97,7 @@ detects them; the app shows them as given.
 | --- | --- | --- |
 | `rent_call_missing` | blocking | a billable lease has no live rent call after the period's monthly run |
 | `job_failed` | blocking | a job run ended failed or partial in the last `overview.job_window_days` |
-| `payment_overdue` | to act | a call is past its due day by more than `overview.overdue_grace_days` and not fully paid (amount left, days late) |
+| `payment_overdue` | to act | one item per lease with a call past its due day by more than `overview.overdue_grace_days` and not fully paid: the total left, the number of calls, the days since the oldest due day; the calls themselves are on the lease's billing tab (Q-142) |
 | `bank_line_stale` | to act | a bank line unmatched for more than `bank.unmatched_alert_days` |
 | `receipt_missing` | to act | a paid call without its receipt after `overview.receipt_delay_hours` |
 | `irl_revision_due` | to act | a lease's IRL revision is due and not applied (the calendar's rule) |
@@ -171,7 +171,7 @@ opening the screen read only.
 | Lease | active | the cockpit's anomalies about this lease (same rules and order, §4b); its warnings; then its next calendar date (S16) as « À venir » |
 | Lease | notice | the exit inventory to plan before the end of the notice; the anomalies about this lease; the end of the notice |
 | Lease | ended | the deposit to settle by its legal date; the anomalies still open (arrears); « Clôturer » once nothing is left |
-| Asset | — | its diagnostics missing or expiring (§4b's horizon); no running lease: « Créer un bail » (and the vacancy since, Q-119); a regularisation due; its layout to describe before an amicable inventory, when a draft lease of it has none |
+| Asset | — | its diagnostics missing or expiring (§4b's horizon); no running lease: « Créer un bail » (and the vacancy since, Q-119); a regularisation due; its lease's arrears, as the cockpit's one item per lease → the lease's billing tab (Q-142); its layout to describe before an amicable inventory, when a draft lease of it has none |
 
 When nothing is left, the card says « Rien à faire sur ce bail » (or « ce bien ») and shows the
 next date. The rules are the API's; the card shows them as given.
@@ -246,6 +246,7 @@ The app is a Vue 3 + TypeScript 6 single-page PWA built with Vite 8 in its own r
 | 2026-11-01 | 1.0 | FE-OD-01 to 03 decided (tabs, inline pdf.js viewer, tablet-only in phase 1); baseline for the phase 1 implementation plan |
 | 2026-11-01 | 1.1 | Login through tenure's Backend-for-Frontend: no OIDC client or token in the app, session cookie and CSRF token |
 | 2026-11-05 | 1.2 | Phase 2 CSP: `img-src` adds `blob:` and the bucket host for inventory photos (RENT-INV-001, INV-OD-12) |
+| 2026-11-29 | 1.7 | Overdue rent grouped by lease in the cockpit, and shown on the asset's next steps (Q-142) |
 | 2026-11-28 | 1.6 | §4c after the browser test (Q-140): the checklist is the first set-up only; a draft's next steps always end with its activation; a diagnostic blocker names its diagnostic |
 | 2026-11-28 | 1.5 | §4c as built (tenure-web v0.34.0, Q-W46): « Masquer » hides the checklist for the tab's session, « Revoir la mise en route » is on S01 |
 | 2026-11-28 | 1.4 | Getting started on S01 and the « next step » card of the asset and lease hubs (§4c), served by `GET /overview/setup` and `GET /overview/next`; the cockpit adds `lease_blocked`, `payment_unmatched` and `lease_warning`, which the old to-dos listed (Q-140) |

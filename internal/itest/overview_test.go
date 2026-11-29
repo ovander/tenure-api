@@ -35,6 +35,7 @@ type overviewView struct {
 		DocumentID  string `json:"document_id"`
 		Ref         string `json:"ref"`
 		AmountCents int64  `json:"amount_cents"`
+		Count       int    `json:"count"`
 		Since       string `json:"since"`
 		Days        int    `json:"days"`
 	} `json:"anomalies"`
@@ -157,10 +158,59 @@ func TestOverview(t *testing.T) {
 			t.Errorf("%s sees %+v", g.role, w)
 		}
 	}
+	overdueItems := 0
 	for _, a := range v.Anomalies {
-		if a.Kind == "payment_overdue" && (a.AmountCents != 75000 || a.Severity != "to_act" || a.Days <= th.OverdueGraceDays) {
+		if a.Kind == "payment_overdue" && a.LeaseID == l1.ID {
+			overdueItems++
+		}
+	}
+	if overdueItems != 1 {
+		t.Errorf("one payment_overdue per lease, got %d", overdueItems)
+	}
+	for _, a := range v.Anomalies {
+		// One item per lease, its calls counted, no single document (Q-142).
+		if a.Kind == "payment_overdue" && (a.AmountCents != 75000 || a.Count != 1 || a.DocumentID != "" || a.Severity != "to_act" || a.Days <= th.OverdueGraceDays) {
 			t.Errorf("payment_overdue %+v", a)
 		}
+	}
+	// The asset's next steps show its lease's arrears (Q-142).
+	var next struct {
+		Actions []struct {
+			Kind        string `json:"kind"`
+			LeaseID     string `json:"lease_id"`
+			AmountCents int64  `json:"amount_cents"`
+			Count       int    `json:"count"`
+		} `json:"actions"`
+	}
+	if r := call(t, "GET", "/overview/next?asset_id="+a1.ID, req{tok: tok}); r.Status != 200 {
+		t.Fatalf("asset next steps: %d %s", r.Status, r.Body)
+	} else {
+		r.json(t, &next)
+	}
+	arrears := false
+	for _, x := range next.Actions {
+		arrears = arrears || (x.Kind == "payment_overdue" && x.LeaseID == l1.ID && x.AmountCents == 75000 && x.Count == 1)
+	}
+	if !arrears {
+		t.Errorf("the asset does not show its lease's arrears: %+v", next.Actions)
+	}
+	// The lease's box, filed under its apartment, shows its arrears too
+	// (Graphify, #295).
+	var box idv
+	call(t, "POST", "/assets", req{tok: tok, body: map[string]any{"kind": "box", "address": "4 rue C, Lyon", "lot": "B"}}).json(t, &box)
+	superExec(t, `INSERT INTO lease_assets (lease_id, asset_id, owner_id) VALUES ($1, $2, $3)`, l1.ID, box.ID, owner.ID)
+	next.Actions = nil
+	if r := call(t, "GET", "/overview/next?asset_id="+box.ID, req{tok: tok}); r.Status != 200 {
+		t.Fatalf("box next steps: %d %s", r.Status, r.Body)
+	} else {
+		r.json(t, &next)
+	}
+	arrears = false
+	for _, x := range next.Actions {
+		arrears = arrears || (x.Kind == "payment_overdue" && x.LeaseID == l1.ID)
+	}
+	if !arrears {
+		t.Errorf("the lease's box does not show its arrears: %+v", next.Actions)
 	}
 	// 3. Paid: the receipt awaited within the delay, then late, then issued.
 	var pay struct {

@@ -373,7 +373,7 @@ func TestAnomalyOrderAndFields(t *testing.T) {
 		}
 	}
 	overdue := got[3]
-	if overdue.AmountCents != money.Cents(60000) || overdue.DocumentID != "C1" || overdue.LeaseID != "L1" || overdue.Days != 10 {
+	if overdue.AmountCents != money.Cents(60000) || overdue.Count != 1 || overdue.DocumentID != "" || overdue.LeaseID != "L1" || overdue.Days != 10 {
 		t.Errorf("payment_overdue: %+v", overdue)
 	}
 	if got[4].Days != -10 || got[4].Ref != "dpe" {
@@ -391,5 +391,46 @@ func TestBlockedDraftNamesItsDiagnostic(t *testing.T) {
 		if a.Kind == KindLeaseBlocked && (a.Diagnostic != "erp" || a.Ref != "lease/diagnostic-missing") {
 			t.Errorf("lease_blocked %+v", a)
 		}
+	}
+}
+
+// TestOverdueGroupedByLease: one payment_overdue per lease, its total, its
+// number of calls, since its oldest due date; a receipt stays per call (Q-142).
+func TestOverdueGroupedByLease(t *testing.T) {
+	f := base(t)
+	f.Calls = []Call{
+		{ID: "C1", LeaseID: "L1", AssetID: "A1", Period: per("2026-10"), DueOn: d("2026-10-05"), TotalCents: 75000, PaidCents: 0},
+		{ID: "C2", LeaseID: "L1", AssetID: "A1", Period: per("2026-11"), DueOn: d("2026-11-05"), TotalCents: 75000, PaidCents: 30000},
+		{ID: "C3", LeaseID: "L2", AssetID: "A2", Period: per("2026-11"), DueOn: d("2026-11-05"), TotalCents: 50000, PaidCents: 0},
+		{ID: "C4", LeaseID: "L2", AssetID: "A2", Period: per("2026-12"), DueOn: d("2026-12-05"), TotalCents: 50000, PaidCents: 0},
+	}
+	// Two calls of lease 1 paid, not yet receipted past the delay: a receipt
+	// stays one item per call.
+	paidAt := at("2026-11-01T09:00:00Z")
+	f.Calls = append(f.Calls,
+		Call{ID: "C5", LeaseID: "L3", AssetID: "A3", Period: per("2026-09"), DueOn: d("2026-09-05"), TotalCents: 40000, PaidCents: 40000, PaidAt: &paidAt},
+		Call{ID: "C6", LeaseID: "L3", AssetID: "A3", Period: per("2026-10"), DueOn: d("2026-10-05"), TotalCents: 40000, PaidCents: 40000, PaidAt: &paidAt})
+	var got, receipts []Anomaly
+	for _, a := range Anomalies(f) {
+		switch a.Kind {
+		case KindPaymentOverdue:
+			got = append(got, a)
+		case KindReceiptMissing:
+			receipts = append(receipts, a)
+		}
+	}
+	if len(receipts) != 2 || receipts[0].DocumentID == receipts[1].DocumentID {
+		t.Errorf("a missing receipt is one item per call: %+v", receipts)
+	}
+	if len(got) != 2 {
+		t.Fatalf("one item per lease: %+v", got)
+	}
+	l1, l2 := got[0], got[1]
+	if l1.LeaseID != "L1" || l1.AmountCents != 120000 || l1.Count != 2 || l1.Since.String() != "2026-10-05" || l1.DocumentID != "" {
+		t.Errorf("lease 1: %+v", l1)
+	}
+	// A call not yet due is not overdue: lease 2 has one.
+	if l2.LeaseID != "L2" || l2.AmountCents != 50000 || l2.Count != 1 || l2.Since.String() != "2026-11-05" {
+		t.Errorf("lease 2: %+v", l2)
 	}
 }

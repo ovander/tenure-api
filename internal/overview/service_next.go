@@ -2,6 +2,7 @@ package overview
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -215,6 +216,12 @@ func (s Service) NextFor(ctx context.Context, p *auth.Principal, requestID strin
 			if err != nil {
 				return err
 			}
+			for l, as := range byLease {
+				if containsID(as, *assetID) {
+					na.Leases = append(na.Leases, l.String())
+				}
+			}
+			slices.Sort(na.Leases)
 			ls, err := s.Repo.Leases(ctx, "draft", "active", "notice")
 			if err != nil {
 				return err
