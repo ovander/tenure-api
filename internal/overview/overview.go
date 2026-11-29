@@ -208,8 +208,11 @@ type Anomaly struct {
 	// Diagnostic is the diagnostic kind a blocker is about (lease_blocked).
 	Diagnostic  string      `json:"diagnostic,omitempty" enums:"dpe,erp,electricity,gas,lead,asbestos"`
 	AmountCents money.Cents `json:"amount_cents,omitempty"`
-	Since       period.Date `json:"since" swaggertype:"string" format:"date"`
-	Days        int         `json:"days"`
+	// Count is the number of rent calls a payment_overdue groups: one item
+	// per lease, its total outstanding, since its oldest due date (Q-142).
+	Count int         `json:"count,omitempty"`
+	Since period.Date `json:"since" swaggertype:"string" format:"date"`
+	Days  int         `json:"days"`
 }
 
 // Phase says where the period lies against today.
@@ -444,11 +447,31 @@ func Anomalies(f Facts) []Anomaly {
 			add(Anomaly{Kind: KindJobFailed, Severity: SeverityBlocking, Ref: j.Job, Since: on})
 		}
 	}
+	// Overdue rent is one item per lease, as the recovery counts leases: its
+	// total, its number of calls, since its oldest due date (Q-142). The calls
+	// themselves are on the lease's billing tab.
+	var late []string
+	byLease := map[string]*Anomaly{}
 	for _, c := range f.Calls {
-		if overdue(c, f) {
-			add(Anomaly{Kind: KindPaymentOverdue, Severity: SeverityToAct, LeaseID: c.LeaseID, AssetID: c.AssetID, DocumentID: c.ID,
-				AmountCents: c.TotalCents - c.PaidCents, Since: c.DueOn})
+		if !overdue(c, f) {
+			continue
 		}
+		a := byLease[c.LeaseID]
+		if a == nil {
+			a = &Anomaly{Kind: KindPaymentOverdue, Severity: SeverityToAct, LeaseID: c.LeaseID, AssetID: c.AssetID, Since: c.DueOn}
+			byLease[c.LeaseID] = a
+			late = append(late, c.LeaseID)
+		}
+		a.AmountCents += c.TotalCents - c.PaidCents
+		a.Count++
+		if c.DueOn.Before(a.Since) {
+			a.Since = c.DueOn
+		}
+	}
+	for _, id := range late {
+		add(*byLease[id])
+	}
+	for _, c := range f.Calls {
 		if receiptLate(c, f) {
 			add(Anomaly{Kind: KindReceiptMissing, Severity: SeverityToAct, LeaseID: c.LeaseID, AssetID: c.AssetID, DocumentID: c.ID,
 				AmountCents: c.TotalCents, Since: period.FromTime(*c.PaidAt)})
