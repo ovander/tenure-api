@@ -108,11 +108,13 @@ func (Repository) PartialReceipts(ctx context.Context, ids []uuid.UUID) (map[uui
 		return nil, err
 	}
 	var found []uuid.UUID
-	err = tx.Table("billing_documents").Where("kind = 'partial_receipt' AND document_id IN ?", ids).Pluck("document_id", &found).Error
+	if err := tx.Table("billing_documents").Where("kind = 'partial_receipt' AND document_id IN ?", ids).Pluck("document_id", &found).Error; err != nil {
+		return nil, err
+	}
 	for _, id := range found {
 		out[id] = true
 	}
-	return out, err
+	return out, nil
 }
 
 // LinksExist reports whether the asset and the lease, when given, exist in the

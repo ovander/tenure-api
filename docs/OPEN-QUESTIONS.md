@@ -2463,6 +2463,8 @@ rehearsal of `docs/gates/phase-1.md` found two gaps in the API, both fixed the c
   the tenant paid. A document view now carries `partial: true` when the billing document that
   archives it is a `partial_receipt`; the class and the numbering do not change;
 - a reconciliation allocated to no lease (an asset vacant over the whole exercise) could be
-  issued: no statement was written, yet the charges were frozen. `issue` now refuses it with 409
+  issued: no statement was written, yet the charges were frozen. The same held for an exercise
+  covered only by mobility leases, whose charges are a flat rate with no statement (Q-76).
+  `issue` now refuses both with 409
   `reconciliation/no-lease` and the state stays `allocated`; the charges stay editable, and the
   vacancy's charges remain the owner's (non-recoverable), as Q-15 reads.
