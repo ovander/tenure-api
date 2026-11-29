@@ -158,6 +158,15 @@ func TestOverview(t *testing.T) {
 			t.Errorf("%s sees %+v", g.role, w)
 		}
 	}
+	overdueItems := 0
+	for _, a := range v.Anomalies {
+		if a.Kind == "payment_overdue" && a.LeaseID == l1.ID {
+			overdueItems++
+		}
+	}
+	if overdueItems != 1 {
+		t.Errorf("one payment_overdue per lease, got %d", overdueItems)
+	}
 	for _, a := range v.Anomalies {
 		// One item per lease, its calls counted, no single document (Q-142).
 		if a.Kind == "payment_overdue" && (a.AmountCents != 75000 || a.Count != 1 || a.DocumentID != "" || a.Severity != "to_act" || a.Days <= th.OverdueGraceDays) {
@@ -173,7 +182,11 @@ func TestOverview(t *testing.T) {
 			Count       int    `json:"count"`
 		} `json:"actions"`
 	}
-	call(t, "GET", "/overview/next?asset_id="+a1.ID, req{tok: tok}).json(t, &next)
+	if r := call(t, "GET", "/overview/next?asset_id="+a1.ID, req{tok: tok}); r.Status != 200 {
+		t.Fatalf("asset next steps: %d %s", r.Status, r.Body)
+	} else {
+		r.json(t, &next)
+	}
 	arrears := false
 	for _, x := range next.Actions {
 		arrears = arrears || (x.Kind == "payment_overdue" && x.LeaseID == l1.ID && x.AmountCents == 75000 && x.Count == 1)

@@ -404,11 +404,23 @@ func TestOverdueGroupedByLease(t *testing.T) {
 		{ID: "C3", LeaseID: "L2", AssetID: "A2", Period: per("2026-11"), DueOn: d("2026-11-05"), TotalCents: 50000, PaidCents: 0},
 		{ID: "C4", LeaseID: "L2", AssetID: "A2", Period: per("2026-12"), DueOn: d("2026-12-05"), TotalCents: 50000, PaidCents: 0},
 	}
-	var got []Anomaly
+	// Two calls of lease 1 paid, not yet receipted past the delay: a receipt
+	// stays one item per call.
+	paidAt := at("2026-11-01T09:00:00Z")
+	f.Calls = append(f.Calls,
+		Call{ID: "C5", LeaseID: "L3", AssetID: "A3", Period: per("2026-09"), DueOn: d("2026-09-05"), TotalCents: 40000, PaidCents: 40000, PaidAt: &paidAt},
+		Call{ID: "C6", LeaseID: "L3", AssetID: "A3", Period: per("2026-10"), DueOn: d("2026-10-05"), TotalCents: 40000, PaidCents: 40000, PaidAt: &paidAt})
+	var got, receipts []Anomaly
 	for _, a := range Anomalies(f) {
-		if a.Kind == KindPaymentOverdue {
+		switch a.Kind {
+		case KindPaymentOverdue:
 			got = append(got, a)
+		case KindReceiptMissing:
+			receipts = append(receipts, a)
 		}
+	}
+	if len(receipts) != 2 || receipts[0].DocumentID == receipts[1].DocumentID {
+		t.Errorf("a missing receipt is one item per call: %+v", receipts)
 	}
 	if len(got) != 2 {
 		t.Fatalf("one item per lease: %+v", got)

@@ -187,7 +187,8 @@ func Next(f NextFacts) NextView {
 			add(Anomaly{Kind: ActDiagnosticMissing, Severity: SeverityToAct, AssetID: a.ID, Ref: b.Ref, Diagnostic: b.Ref})
 		}
 		about(func(x Anomaly) bool {
-			// A lease's arrears show on its asset too, as one item (Q-142).
+			// Its leases' arrears show on the asset too, one item per lease as
+			// in the cockpit (Q-142).
 			if x.Kind == KindPaymentOverdue {
 				return x.AssetID == a.ID
 			}
