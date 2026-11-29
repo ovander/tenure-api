@@ -29,6 +29,7 @@ import (
 	"github.com/ovander/tenure-api/internal/jobs"
 	"github.com/ovander/tenure-api/internal/lease"
 	"github.com/ovander/tenure-api/internal/ledger"
+	"github.com/ovander/tenure-api/internal/listing"
 	"github.com/ovander/tenure-api/internal/loan"
 	"github.com/ovander/tenure-api/internal/maintenance"
 	"github.com/ovander/tenure-api/internal/notify"
@@ -96,7 +97,7 @@ func New(d Deps) (*App, error) {
 		jobs.AuditVerify(d.Store),
 		jobs.AuditHead(d.Store, params.Repository{}),
 		jobs.ArchiveRetention(d.Store, params.Repository{}),
-		jobs.ArchiveVerify(d.Store, params.Repository{}, inventory.Repository{}.RecentPhotos),
+		jobs.ArchiveVerify(d.Store, params.Repository{}, inventory.Repository{}.RecentPhotos, listing.Repository{}.RecentPhotos),
 		billing.MonthlyJob(bs, d.Jobs),
 		billing.IRLFetchJob(bs, d.Jobs, d.INSEE),
 		billing.IRLCacheJob(bs, d.Jobs, d.INSEE),
@@ -115,6 +116,8 @@ func New(d Deps) (*App, error) {
 		Inventory: inventory.Handler{Service: inventory.Service{DB: d.API, Portfolio: pf, Lease: ls, Issuer: issuer, Now: d.Now, NewID: newID,
 			Photos: inventory.PhotoStore{Store: d.Store, Scanner: d.Scanner, Params: params.Repository{}}, ESign: d.ESign,
 			Arrears: bs.OutstandingInTx}},
+		Listing: listing.Handler{Service: listing.Service{DB: d.API, Now: d.Now, NewID: newID,
+			Photos: inventory.PhotoStore{Store: d.Store, Scanner: d.Scanner, Params: params.Repository{}}}},
 		Overview: overview.Handler{Service: overview.Service{DB: d.API, Billing: bs, Lease: ls, Portfolio: pf, Params: params.Repository{}, Now: d.Now,
 			SCI: sci.Service{DB: d.API, Tax: ts, Now: d.Now, NewID: newID}}},
 		Calendar:  calendar.Handler{Service: calendar.Service{DB: d.API, Params: params.Repository{}, Now: d.Now}},

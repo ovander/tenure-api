@@ -37,6 +37,7 @@ import (
 	"github.com/ovander/tenure-api/internal/jobs"
 	"github.com/ovander/tenure-api/internal/lease"
 	"github.com/ovander/tenure-api/internal/ledger"
+	"github.com/ovander/tenure-api/internal/listing"
 	"github.com/ovander/tenure-api/internal/loan"
 	"github.com/ovander/tenure-api/internal/maintenance"
 	"github.com/ovander/tenure-api/internal/overview"
@@ -66,6 +67,7 @@ type Deps struct {
 	Charges        charge.Handler
 	Tax            tax.Handler
 	Inventory      inventory.Handler
+	Listing        listing.Handler
 	Calendar       calendar.Handler
 	Loans          loan.Handler
 	Ledger         ledger.Handler
@@ -182,6 +184,12 @@ func Routes(d Deps) []Route {
 		{"POST", "/inventories/{id}/signatures", GuardScopeOwnerW, false, h(d.Inventory.PostSignatures)},
 		{"POST", "/inventories/{id}/signatures/refresh", GuardScopeOwnerW, false, h(d.Inventory.PostSignaturesRefresh)},
 		{"POST", "/inventories/{id}/signatures/cancel", GuardScopeOwnerW, false, h(d.Inventory.PostSignaturesCancel)},
+		// An asset's gallery (RENT-SPEC-023, Q-144).
+		{"GET", "/assets/{id}/photos", GuardScopeOwnerW, false, h(d.Listing.Gallery)},
+		{"POST", "/assets/{id}/photos", GuardScopeOwnerW, false, h(d.Listing.UploadPhoto)},
+		{"PUT", "/asset-photos/{id}", GuardScopeOwnerW, false, h(d.Listing.UpdatePhoto)},
+		{"DELETE", "/asset-photos/{id}", GuardScopeOwnerW, false, h(d.Listing.RemovePhoto)},
+		{"GET", "/asset-photos/{id}/content", GuardScopeOwnerW, false, h(d.Listing.PhotoContent)},
 		{"POST", "/inventories/{id}/photos", GuardScopeOwnerW, false, h(d.Inventory.UploadPhoto)},
 		{"GET", "/inventories/{id}/photos/{photoId}/content", GuardScopeOwnerW, false, h(d.Inventory.PhotoContent)},
 		{"GET", "/tenants", GuardScopeOwnerW, false, h(d.Portfolio.ListTenants)},
@@ -318,7 +326,7 @@ func bodyLimit(rt Route) int64 {
 	if rt.Method == http.MethodPost && rt.Pattern == "/documents" {
 		return document.UploadBodyLimit
 	}
-	if rt.Method == http.MethodPost && rt.Pattern == "/inventories/{id}/photos" {
+	if rt.Method == http.MethodPost && (rt.Pattern == "/inventories/{id}/photos" || rt.Pattern == "/assets/{id}/photos") {
 		return inventory.PhotoBodyLimit
 	}
 	return DefaultBodyLimit
