@@ -16703,6 +16703,10 @@
                 "original_name": {
                     "type": "string"
                 },
+                "partial": {
+                    "description": "Partial marks a receipt issued for a part of a rent call (reçu\npartiel), never a quittance: both are class receipt, numbered QL (Q-141).",
+                    "type": "boolean"
+                },
                 "period": {
                     "type": "string"
                 },

@@ -296,6 +296,62 @@ func TestCharges(t *testing.T) {
 		}
 	})
 
+	t.Run("no lease, no statement (Q-141)", func(t *testing.T) {
+		var a4, c4 idv
+		call(t, "POST", "/assets", req{tok: tok, body: map[string]any{"kind": "apartment", "address": "6 rue Royale, Lyon", "lot": "D"}}).json(t, &a4)
+		call(t, "POST", "/charges", req{tok: tok, body: map[string]any{"asset_id": a4.ID, "charged_on": "2025-06-01",
+			"category": "copro_statement", "label": "Charges 2025", "amount_cents": 50000, "recoverable_cents": 50000}}).json(t, &c4)
+		var r4 recon
+		call(t, "POST", "/reconciliations", req{tok: tok, body: map[string]any{"asset_id": a4.ID, "exercise_start": "2025-01-01", "exercise_end": "2025-12-31"}}).json(t, &r4)
+		call(t, "POST", "/reconciliations/"+r4.ID+"/transitions", req{tok: tok, body: map[string]any{"action": "allocate"}}).json(t, &r4)
+		if r4.State != "allocated" || len(r4.Lines) != 0 {
+			t.Fatalf("allocation without a lease: %+v", r4)
+		}
+		audited(t, seen, "POST /reconciliations/{id}/transitions", 409, func() resp {
+			r := call(t, "POST", "/reconciliations/"+r4.ID+"/transitions", req{tok: tok, body: map[string]any{"action": "issue"}})
+			if r.problemType(t) != charge.TypeNoLease {
+				t.Errorf("issue without a lease: %d %s", r.Status, r.Body)
+			}
+			return r
+		})
+		if n := superCount(t, "SELECT count(*) FROM charges WHERE id = $1 AND reconciliation_id IS NOT NULL", c4.ID); n != 0 {
+			t.Error("a refused issue froze the charge")
+		}
+		call(t, "GET", "/reconciliations/"+r4.ID, req{tok: tok}).json(t, &r4)
+		if r4.State != "allocated" {
+			t.Errorf("state after a refused issue: %s", r4.State)
+		}
+		// Only a mobility lease (flat-rate charges, Q-76): no statement either.
+		var a5, t5, l5, c5 idv
+		call(t, "POST", "/assets", req{tok: tok, body: map[string]any{"kind": "apartment", "address": "6 rue Royale, Lyon", "lot": "E"}}).json(t, &a5)
+		call(t, "POST", "/tenants", req{tok: tok, body: map[string]any{"names": []string{"Locataire E"}, "email": "locatairee@example.test"}}).json(t, &t5)
+		if r := call(t, "POST", "/leases", req{tok: tok, body: map[string]any{"kind": "mobility", "asset_ids": []string{a5.ID}, "tenants": []map[string]any{{"tenant_id": t5.ID}},
+			"start_on": "2025-01-01", "term_months": 6, "rent_cents": 70000, "provision_cents": 5000, "deposit_cents": 0, "due_day": 5,
+			"mobility_reason": "internship", "irl_ref_quarter": "2024-Q3", "irl_ref_value": 14451, "revision_month": 9}}); r.Status != 201 {
+			t.Fatalf("mobility lease: %d %s", r.Status, r.Body)
+		} else {
+			r.json(t, &l5)
+		}
+		readyToActivate(t, tok, l5.ID)
+		if r := call(t, "POST", "/leases/"+l5.ID+"/transitions", req{tok: tok, body: map[string]any{"action": "activate"}}); r.Status != 200 {
+			t.Fatalf("activate the mobility lease: %d %s", r.Status, r.Body)
+		}
+		call(t, "POST", "/charges", req{tok: tok, body: map[string]any{"asset_id": a5.ID, "charged_on": "2025-06-01",
+			"category": "copro_statement", "label": "Charges 2025", "amount_cents": 30000, "recoverable_cents": 30000}}).json(t, &c5)
+		var r5 recon
+		call(t, "POST", "/reconciliations", req{tok: tok, body: map[string]any{"asset_id": a5.ID, "exercise_start": "2025-01-01", "exercise_end": "2025-12-31"}}).json(t, &r5)
+		call(t, "POST", "/reconciliations/"+r5.ID+"/transitions", req{tok: tok, body: map[string]any{"action": "allocate"}}).json(t, &r5)
+		if r5.State != "allocated" || len(r5.Lines) != 1 {
+			t.Fatalf("allocation to the mobility lease: %+v", r5)
+		}
+		if r := call(t, "POST", "/reconciliations/"+r5.ID+"/transitions", req{tok: tok, body: map[string]any{"action": "issue"}}); r.problemType(t) != charge.TypeNoLease {
+			t.Errorf("issue with only a mobility lease: %d %s", r.Status, r.Body)
+		}
+		if n := superCount(t, "SELECT count(*) FROM charges WHERE id = $1 AND reconciliation_id IS NOT NULL", c5.ID); n != 0 {
+			t.Error("a refused issue froze the mobility lease's charge")
+		}
+	})
+
 	t.Run("isolation", func(t *testing.T) {
 		if r := call(t, "GET", "/reconciliations/"+r1.ID, req{tok: tokL}); r.Status != 404 {
 			t.Errorf("L reads K's reconciliation: %d", r.Status)

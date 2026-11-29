@@ -2456,6 +2456,18 @@ warning on a running lease, a payment not applied. RENT-FE-001 §4c specifies th
     to create while no running lease covers it, and its layout while a draft lease of it has
     none.
 
+**Q-141 Findings of the 1.0 gate rehearsal — Answered 2026-11-29 (#292).** The browser
+rehearsal of `docs/gates/phase-1.md` found two gaps in the API, both fixed the conservative way:
+- a partial receipt and a quittance were indistinguishable in `GET /documents` (both class
+  `receipt`, numbered QL), so the screen named a partial receipt « Quittance », overstating what
+  the tenant paid. A document view now carries `partial: true` when the billing document that
+  archives it is a `partial_receipt`; the class and the numbering do not change;
+- a reconciliation allocated to no lease (an asset vacant over the whole exercise) could be
+  issued: no statement was written, yet the charges were frozen. The same held for an exercise
+  covered only by mobility leases, whose charges are a flat rate with no statement (Q-76).
+  `issue` now refuses both with 409
+  `reconciliation/no-lease` and the state stays `allocated`; the charges stay editable, and the
+  vacancy's charges remain the owner's (non-recoverable), as Q-15 reads.
 **Q-143 The deposit's receipt — Decided (owner, 2026-11-29; #296).** The 1.0 gate rehearsal
 found « Dépôt de garantie versé » with no payment recorded: the screen showed the lease's
 `deposit_cents`, and the journal booked « Dépôt de garantie reçu » on the lease's start for any

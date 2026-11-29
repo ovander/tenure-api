@@ -39,6 +39,10 @@ const (
 	TypeNotSettled        = "reconciliation/not-settled"
 	TypeLineNotEditable   = "reconciliation/line-not-editable"
 	TypeSettlementInvalid = "reconciliation/settlement-invalid"
+	// TypeNoLease refuses to issue a reconciliation with no statement to
+	// write (no lease, or mobility leases only): it would still freeze the
+	// charges (Q-141).
+	TypeNoLease = "reconciliation/no-lease"
 )
 
 func init() {
@@ -53,6 +57,7 @@ func init() {
 		TypeNotSettled:        problem.M(409, "Des soldes de régularisation restent à reporter sur les avis d’échéance.", "Some regularisation balances are still to be carried on rent calls."),
 		TypeLineNotEditable:   problem.M(409, "Une ligne ne se modifie que sur une régularisation répartie, avant émission.", "A line can only change on an allocated reconciliation, before it is issued."),
 		TypeSettlementInvalid: problem.M(422, "Ce mode de règlement n’est pas possible pour ce bail.", "This settlement is not possible for this lease."),
+		TypeNoLease:           problem.M(409, "Aucun bail de cet exercice ne donne lieu à un décompte de régularisation : il n’y a rien à émettre.", "No lease of this exercise takes a regularisation statement: there is nothing to issue."),
 	})
 }
 
@@ -781,6 +786,17 @@ func (s Service) issue(ctx context.Context, sc db.Scope, r *reconRow, keep []lin
 	a, err := s.compute(ctx, *r, keep)
 	if err != nil {
 		return nil, nil, err
+	}
+	// No statement to write (no lease, or only mobility leases, whose charges
+	// are a flat rate, Q-76): issuing would only freeze the charges (Q-141).
+	statements := 0
+	for _, ln := range a.lines {
+		if a.leases[ln.LeaseID.String()].Kind != lease.KindMobility {
+			statements++
+		}
+	}
+	if statements == 0 {
+		return nil, nil, invariant.New(TypeNoLease, "")
 	}
 	if err := s.Repo.ReplaceLines(ctx, r.ID, a.lines); err != nil {
 		return nil, nil, err
