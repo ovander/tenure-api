@@ -227,6 +227,14 @@ func (s Service) facts(ctx context.Context, sc db.Scope, f *Facts, owner uuid.UU
 	for _, l := range missing {
 		f.MissingInventory = append(f.MissingInventory, Dated{LeaseID: l.ID.String(), AssetID: str(assets[l.ID]), On: period.FromTime(l.StartOn)})
 	}
+	// Deposits not fully received (Q-143).
+	due, err := s.Repo.DepositsDue(ctx)
+	if err != nil {
+		return err
+	}
+	for _, l := range due {
+		f.DepositsDue = append(f.DepositsDue, Dated{LeaseID: l.ID.String(), AssetID: str(assets[l.ID]), On: period.FromTime(l.StartOn), AmountCents: money.Cents(l.LeftCents)})
+	}
 	// Blocked drafts and running leases' warnings: the lease's blockers.
 	ls, err := s.Repo.Leases(ctx, "draft", "active", "notice")
 	if err != nil {

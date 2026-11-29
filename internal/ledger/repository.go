@@ -107,19 +107,25 @@ type depositRow struct {
 }
 
 // Deposits returns the security deposits received in [from, to]: a deposit
-// guarantee of a lease past its draft, received on its valid_from day or
-// else the lease's start.
+// guarantee on its received_on (Q-143), or, recorded before that date
+// existed (legacy), of a lease past its draft on its valid_from or the
+// lease's start.
 func (Repository) Deposits(ctx context.Context, from, to time.Time) ([]depositRow, error) {
 	t, err := tx(ctx)
 	if err != nil {
 		return nil, err
 	}
 	var rows []depositRow
-	err = t.Raw(`SELECT g.id, g.lease_id, coalesce(g.valid_from, l.start_on) AS received_on, g.amount_cents
-		FROM guarantees g JOIN leases l ON l.id = g.lease_id
-		WHERE g.kind = 'deposit' AND g.amount_cents > 0 AND l.state <> 'draft'
-			AND coalesce(g.valid_from, l.start_on) BETWEEN ? AND ?
-		ORDER BY received_on, g.id`, from, to).Scan(&rows).Error
+	// A deposit is booked on the day it was received (Q-143); one recorded
+	// before that date existed keeps the day it was booked on (legacy).
+	err = t.Raw(`SELECT id, lease_id, received_on, amount_cents FROM (
+			SELECT g.id, g.lease_id, g.amount_cents,
+				CASE WHEN g.received_on IS NOT NULL THEN g.received_on
+					WHEN g.received_legacy AND l.state <> 'draft' THEN coalesce(g.valid_from, l.start_on) END AS received_on
+			FROM guarantees g JOIN leases l ON l.id = g.lease_id
+			WHERE g.kind = 'deposit' AND g.amount_cents > 0) d
+		WHERE received_on BETWEEN ? AND ?
+		ORDER BY received_on, id`, from, to).Scan(&rows).Error
 	return rows, err
 }
 
