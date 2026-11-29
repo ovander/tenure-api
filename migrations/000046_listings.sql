@@ -18,7 +18,7 @@ ALTER TABLE asset_diagnostics
     ADD COLUMN ges_class char(1) CHECK (ges_class IN ('A', 'B', 'C', 'D', 'E', 'F', 'G')),
     ADD COLUMN energy_cost_low_cents bigint CHECK (energy_cost_low_cents >= 0),
     ADD COLUMN energy_cost_high_cents bigint CHECK (energy_cost_high_cents >= 0),
-    ADD COLUMN energy_cost_year smallint CHECK (energy_cost_year BETWEEN 2000 AND 2100),
+    ADD COLUMN energy_cost_year smallint CHECK (energy_cost_year > 0),
     ADD CONSTRAINT asset_diagnostics_energy_cost CHECK (
         energy_cost_low_cents IS NULL OR energy_cost_high_cents IS NULL OR energy_cost_low_cents <= energy_cost_high_cents);
 ALTER TABLE assets ADD COLUMN main_rooms smallint CHECK (main_rooms > 0);

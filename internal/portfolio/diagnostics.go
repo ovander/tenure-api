@@ -215,7 +215,7 @@ func (s Service) validateDiagnostic(in *DiagnosticInput) invariant.Fields {
 			f.Add("energy_cost_low_cents", "L’estimation des coûts annuels d’énergie comprend un montant bas, un montant haut et l’année des prix.")
 		case *lo < 0 || *hi < *lo:
 			f.Add("energy_cost_high_cents", "Le montant haut de l’estimation est au moins égal au montant bas, qui est positif ou nul.")
-		case *yr < 2000 || *yr > today.Year:
+		case *yr <= 0 || *yr > today.Year:
 			f.Add("energy_cost_year", "L’année des prix de l’estimation est passée ou en cours.")
 		}
 	} else if in.GESClass != nil || in.EnergyCostLowCents != nil || in.EnergyCostHighCents != nil || in.EnergyCostYear != nil {
