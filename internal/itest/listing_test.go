@@ -184,7 +184,7 @@ func TestListing(t *testing.T) {
 		// charges on it, are named.
 		call(t, "PUT", "/listings/"+draft.ID, req{tok: tok, ifMatch: etag(draft.Version), body: map[string]any{
 			"title": "T2 lumineux", "body": "Proche du métro.", "available_on": avail, "rent_cents": 70000, "charges_cents": 5000,
-			"charges_mode": "flat", "deposit_cents": 70001, "photos": []map[string]any{}}}).json(t, &draft)
+			"charges_mode": "flat", "deposit_cents": 70001, "photos": []map[string]any{{"source": "inventory", "photo_id": exitPhoto}}}}).json(t, &draft)
 		if m := draft.missing(); !m["deposit"] || !m["charges_mode"] || len(m) != 2 {
 			t.Errorf("missing %v", m)
 		}
@@ -213,7 +213,7 @@ func TestListing(t *testing.T) {
 		if _, err := env.super.Exec(`UPDATE listings SET title = 'x' WHERE id = $1`, draft.ID); err == nil {
 			t.Error("an issued listing's title changed")
 		}
-		if _, err := env.super.Exec(`INSERT INTO listing_photos (owner_id, listing_id, source, photo_id, position) VALUES ($1, $2, 'asset', $3, 0)`,
+		if _, err := env.super.Exec(`INSERT INTO listing_photos (owner_id, listing_id, source, photo_id, position) VALUES ($1, $2, 'asset', $3, 5)`,
 			owner.ID, draft.ID, gallery.ID); err == nil {
 			t.Error("an issued listing's photos changed")
 		}
@@ -227,6 +227,15 @@ func TestListing(t *testing.T) {
 		call(t, "POST", path, req{tok: tok}).json(t, &next)
 		if next.ID == draft.ID || next.State != "draft" {
 			t.Errorf("new draft %+v", next)
+		}
+		// A gallery photo removed leaves the draft too (Graphify, #307).
+		if len(next.Photos) != 1 || next.Photos[0].PhotoID != gallery.ID {
+			t.Fatalf("new draft photos %+v", next.Photos)
+		}
+		call(t, "DELETE", "/asset-photos/"+gallery.ID, req{tok: tok})
+		call(t, "GET", path, req{tok: tok}).json(t, &next)
+		if len(next.Photos) != 0 {
+			t.Errorf("the draft still shows a removed photo: %+v", next.Photos)
 		}
 	})
 

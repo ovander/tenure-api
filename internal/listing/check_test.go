@@ -125,6 +125,10 @@ func TestCheck(t *testing.T) {
 		}, missing: []string{"ges_class", "energy_cost"}},
 		{name: "an expired DPE", edit: func(f *Facts) { d := period.NewDate(2026, 11, 28); f.DPE.ExpiresOn = &d },
 			missing: []string{"dpe_expired"}},
+		{name: "a DPE that expires before the available-from date", edit: func(f *Facts) {
+			d := period.NewDate(2026, 12, 15)
+			f.DPE.ExpiresOn = &d
+		}, missing: []string{"dpe_expired"}},
 		{name: "class F carries the excessive wording", edit: func(f *Facts) { f.DPE.EnergyClass = "F" }, check: func(t *testing.T, c Checks) {
 			if c.Mentions.ExcessiveWording == "" {
 				t.Error("no excessive wording on class F")
@@ -189,5 +193,27 @@ func TestCheck(t *testing.T) {
 				tc.check(t, c)
 			}
 		})
+	}
+}
+
+func TestCheckRefusesAmountsOutOfRange(t *testing.T) {
+	f := ready()
+	f.Terms.RentCents, f.Terms.ChargesCents = MaxAmountCents+1, MaxAmountCents
+	if _, err := Check(f, fixtures(t)); err == nil {
+		t.Error("an amount out of range was summed")
+	}
+}
+
+// Each amount out of range names its own field (Graphify, #307).
+func TestDraftInputNamesTheAmountField(t *testing.T) {
+	for field, in := range map[string]DraftInput{
+		"rent_cents":    {RentCents: -1, ChargesMode: ChargesProvision},
+		"charges_cents": {ChargesCents: -1, ChargesMode: ChargesProvision},
+		"deposit_cents": {DepositCents: MaxAmountCents + 1, ChargesMode: ChargesProvision},
+	} {
+		f := in.validate()
+		if len(f) != 1 || f[0].Field != field {
+			t.Errorf("%s: %+v", field, f)
+		}
 	}
 }

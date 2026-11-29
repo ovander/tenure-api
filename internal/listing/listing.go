@@ -104,8 +104,13 @@ func (in *DraftInput) validate() invariant.Fields {
 	if utf8.RuneCountInString(in.Body) > maxBody {
 		f.Add("body", "Le texte tient en 4 000 caractères.")
 	}
-	if in.RentCents < 0 || in.ChargesCents < 0 || in.DepositCents < 0 {
-		f.Add("rent_cents", "Les montants sont positifs ou nuls.")
+	for _, a := range []struct {
+		field string
+		v     money.Cents
+	}{{"rent_cents", in.RentCents}, {"charges_cents", in.ChargesCents}, {"deposit_cents", in.DepositCents}} {
+		if a.v < 0 || a.v > MaxAmountCents {
+			f.Add(a.field, "Le montant est positif ou nul et raisonnable.")
+		}
 	}
 	if in.ChargesMode != ChargesProvision && in.ChargesMode != ChargesFlat {
 		f.Add("charges_mode", "Mode attendu : provision ou flat.")

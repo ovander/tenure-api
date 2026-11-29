@@ -2,6 +2,7 @@ package listing
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 
@@ -12,6 +13,10 @@ import (
 	"github.com/ovander/tenure-api/internal/period"
 	"github.com/ovander/tenure-api/internal/portfolio"
 )
+
+// MaxAmountCents is the largest amount a listing takes, a product limit
+// that keeps every sum within int64.
+const MaxAmountCents = money.Cents(math.MaxInt32)
 
 // Terms are what the owner writes on a listing.
 type Terms struct {
@@ -128,6 +133,9 @@ func Check(f Facts, ps params.Set) (Checks, error) {
 	if err != nil {
 		return c, err
 	}
+	if t.RentCents < 0 || t.ChargesCents < 0 || t.RentCents > MaxAmountCents || t.ChargesCents > MaxAmountCents {
+		return c, fmt.Errorf("listing: amounts out of range")
+	}
 	c.Mentions.TotalCents = t.RentCents + t.ChargesCents
 	c.Mentions.MainRooms = f.MainRooms
 	c.Mentions.SurfaceHundredthsM2 = f.Asset.SurfaceHundredthsM2
@@ -200,8 +208,10 @@ func checkDPE(c *Checks, f Facts, asOf period.Date, rules params.Listing, ps par
 	}
 	c.Mentions.EnergyClass = d.EnergyClass
 	c.Mentions.DPEExpiresOn = d.ExpiresOn
-	if d.ExpiresOn != nil && d.ExpiresOn.Before(f.AsOf) {
-		miss("dpe_expired", "Le DPE n’est plus valide : faites-en réaliser un nouveau.")
+	// The DPE is handed over with the lease: it must still be valid on the
+	// available-from date, not only today.
+	if d.ExpiresOn != nil && d.ExpiresOn.Before(asOf) {
+		miss("dpe_expired", "Le DPE ne sera plus valide à la date de disponibilité : faites-en réaliser un nouveau.")
 	}
 	if d.GESClass == "" {
 		miss("ges_class", "Indiquez la classe GES du DPE.")

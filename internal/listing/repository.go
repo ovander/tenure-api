@@ -380,3 +380,14 @@ func (Repository) ExitPhotos(ctx context.Context, asset uuid.UUID) ([]uuid.UUID,
 		ORDER BY it.position, p.created_at, p.id`, asset, asset).Scan(&ids).Error
 	return ids, err
 }
+
+// DropFromDrafts takes a removed gallery photo out of the asset's draft
+// listing; an issued listing keeps the photo it was issued with.
+func (Repository) DropFromDrafts(ctx context.Context, asset, photo uuid.UUID) error {
+	t, err := db.Tx(ctx)
+	if err != nil {
+		return err
+	}
+	return t.Exec(`DELETE FROM listing_photos lp USING listings l
+		WHERE lp.listing_id = l.id AND l.asset_id = ? AND l.state = 'draft' AND lp.source = 'asset' AND lp.photo_id = ?`, asset, photo).Error
+}

@@ -295,6 +295,10 @@ func (s Service) RemovePhoto(ctx context.Context, p *auth.Principal, requestID s
 		if err := s.Repo.Compact(ctx, cur.AssetID, now, p.Sub); err != nil {
 			return err
 		}
+		// A draft listing no longer shows it.
+		if err := s.Repo.DropFromDrafts(ctx, cur.AssetID, id); err != nil {
+			return err
+		}
 		return audit.Record(ctx, "asset.photo.remove", audit.Entity{Type: "asset", ID: cur.AssetID.String()}, before,
 			map[string]any{"photo_id": id, "removed_at": now})
 	})
