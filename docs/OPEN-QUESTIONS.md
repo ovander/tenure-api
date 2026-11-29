@@ -2545,3 +2545,27 @@ Readings taken in this spec, the conservative way:
   to create. Each step is done when its fact is, and none is ticked by hand.
 - **Publishing.** Tenure does not publish to listing portals. The export is the listing's text
   and its photos.
+
+Readings taken building the draft (slice 1b-i, #306), the conservative way:
+- **Facts Tenure lacked.** The mentions need the DPE's greenhouse-gas class and its estimate of
+  annual energy costs (low, high and the year of the prices), the asset's number of main rooms,
+  and in a rent-controlled zone the reference rent (non majoré). The first ones are optional
+  columns of the DPE and the asset; the reference rent sits in legal_params `listing`
+  (`reference_rent`, keyed by zone and category as `rent_control.zone_ceiling`, empty until an
+  asset is in such a zone). A listing whose asset lacks one is not ready, never shown without it.
+- **Unknown clients keep the figures.** An asset update that does not restate `main_rooms`, and
+  an update of the same DPE (same date) that does not restate its GES class or estimate, keep
+  them: a client that does not know the new fields never erases them. A DPE with another date is
+  another report and starts without them.
+- **The worse class decides.** The excessive wording and the « may not be let » rule read the
+  worse of the energy class and the GES class, as the DPE's own label does.
+- **Charges.** A flat rate is offered only for a furnished dwelling; an unfurnished one pays
+  provisions regularised each year (loi 89-462 art. 23).
+- **Consistency with the asset.** Furnished or not, the listing says what the asset says.
+- **The deposit cap** is the lease's, for the lease the listing offers: unfurnished, furnished,
+  or none for a box let alone.
+- **Exit photos.** Only the photos of the asset's own rooms, in its latest signed or issued exit
+  inventory, may be chosen; a meter's photo or another asset's room is refused.
+- **One draft.** Asking for a draft on an asset that has one gives it back; the draft is not
+  duplicated.
+- **The commune** of the address is left to slice 1b-ii, with the text Tenure writes.
