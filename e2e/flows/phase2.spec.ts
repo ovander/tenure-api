@@ -67,23 +67,6 @@ async function assessAll(page: Page, exit: boolean): Promise<void> {
   await expect(page.getByTestId('not-saved')).toHaveCount(0)
 }
 
-// receiveDeposit records the deposit received today by transfer (Q-143),
-// through the API with the browser's own session and CSRF token, until the
-// pinned web bundle has its « Encaisser le dépôt » action.
-async function receiveDeposit(page: Page, leaseUrl: string): Promise<void> {
-  const lease = leaseUrl.split('/').at(-1)
-  const { csrf } = (await (await page.request.get('/bff/session')).json()) as { csrf: string }
-  const gs = (await (await page.request.get(`/api/v1/leases/${lease}/guarantees`)).json()) as { id: string; kind: string; amount_cents: number; status: string; version: number }[]
-  const g = gs.find((x) => x.kind === 'deposit')
-  expect(g).toBeTruthy()
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date())
-  const r = await page.request.put(`/api/v1/guarantees/${g!.id}`, {
-    headers: { 'X-CSRF-Token': csrf, 'If-Match': `W/"${g!.version}"` },
-    data: { kind: 'deposit', amount_cents: g!.amount_cents, status: g!.status, received_on: today, received_method: 'transfer' },
-  })
-  expect(r.status(), await r.text()).toBe(200)
-}
-
 test('the inventory lifecycle: layout, a lease, the entry captured, signed and issued, the lease activated', async ({ page }) => {
   const violations = await watchCSP(page)
   await profile(page)
@@ -136,9 +119,15 @@ test('the inventory lifecycle: layout, a lease, the entry captured, signed and i
   leaseUrl = page.url().replace(/\/(overview)?$/, '')
   await page.goto(`${leaseUrl}/guarantees`)
   await page.getByTestId('add-guarantee').click()
+  // The deposit, received today by transfer (Q-143): its receipt is dated in
+  // the guarantee's dialog.
+  const today = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date())
+  await page.locator('#g_received').fill(today)
+  await page.locator('#g_received').press('Tab')
+  await page.locator('#g_method').click()
+  await page.getByRole('option', { name: 'Virement' }).click()
   await page.getByTestId('save-guarantee').click()
   await expect(page.getByTestId('guarantees')).toContainText('Dépôt de garantie')
-  await receiveDeposit(page, leaseUrl)
   await page.getByTestId('generate').click()
   await confirm(page)
   await page.getByTestId('tab-contract').click()
@@ -269,6 +258,7 @@ test('the inventory lifecycle: a wear grid, a deduction backed by a quote, the R
   const violations = await watchCSP(page)
   await page.goto(`${leaseUrl}/deposit`)
   await expect(page.getByTestId('deposit-held')).toHaveText(/700,00\s€/)
+  await expect(page.getByTestId('deposit-received')).toHaveText(/700,00\s€ versé le/)
   await expect(page.getByTestId('flagged-item')).toHaveCount(1)
   await expect(page.getByTestId('flagged-item')).toContainText('Sol — Bon état → Mauvais état')
   await expect(page.getByTestId('missing-key')).toHaveCount(0)
