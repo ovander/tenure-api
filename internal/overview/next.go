@@ -100,7 +100,8 @@ type NextView struct {
 // §4c: for a draft its blockers, the contract, then the activation; for a
 // running lease the cockpit's anomalies about it, the exit inventory under
 // notice; for an ended lease the deposit, then its closing; for an asset its
-// diagnostics, its regularisations, a lease to create, its layout.
+// diagnostics, its regularisations, the arrears of the leases covering it
+// (Q-142), a lease to create, its layout.
 func Next(f NextFacts) NextView {
 	v := NextView{Actions: []Action{}, NextDate: f.NextDate}
 	add := func(a Anomaly) {
