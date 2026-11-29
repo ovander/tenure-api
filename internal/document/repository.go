@@ -96,6 +96,25 @@ func (Repository) Get(ctx context.Context, id uuid.UUID) (documentRow, error) {
 	return rows[0], nil
 }
 
+// PartialReceipts returns which of the documents are partial receipts: the
+// billing documents of kind partial_receipt that archive them (Q-141).
+func (Repository) PartialReceipts(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
+	out := map[uuid.UUID]bool{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	tx, err := db.Tx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var found []uuid.UUID
+	err = tx.Table("billing_documents").Where("kind = 'partial_receipt' AND document_id IN ?", ids).Pluck("document_id", &found).Error
+	for _, id := range found {
+		out[id] = true
+	}
+	return out, err
+}
+
 // LinksExist reports whether the asset and the lease, when given, exist in the
 // scope.
 func (Repository) LinksExist(ctx context.Context, assetID, leaseID *uuid.UUID) (bool, error) {

@@ -296,6 +296,33 @@ func TestCharges(t *testing.T) {
 		}
 	})
 
+	t.Run("no lease, no statement (Q-141)", func(t *testing.T) {
+		var a4, c4 idv
+		call(t, "POST", "/assets", req{tok: tok, body: map[string]any{"kind": "apartment", "address": "6 rue Royale, Lyon", "lot": "D"}}).json(t, &a4)
+		call(t, "POST", "/charges", req{tok: tok, body: map[string]any{"asset_id": a4.ID, "charged_on": "2025-06-01",
+			"category": "copro_statement", "label": "Charges 2025", "amount_cents": 50000, "recoverable_cents": 50000}}).json(t, &c4)
+		var r4 recon
+		call(t, "POST", "/reconciliations", req{tok: tok, body: map[string]any{"asset_id": a4.ID, "exercise_start": "2025-01-01", "exercise_end": "2025-12-31"}}).json(t, &r4)
+		call(t, "POST", "/reconciliations/"+r4.ID+"/transitions", req{tok: tok, body: map[string]any{"action": "allocate"}}).json(t, &r4)
+		if r4.State != "allocated" || len(r4.Lines) != 0 {
+			t.Fatalf("allocation without a lease: %+v", r4)
+		}
+		audited(t, seen, "POST /reconciliations/{id}/transitions", 409, func() resp {
+			r := call(t, "POST", "/reconciliations/"+r4.ID+"/transitions", req{tok: tok, body: map[string]any{"action": "issue"}})
+			if r.problemType(t) != charge.TypeNoLease {
+				t.Errorf("issue without a lease: %d %s", r.Status, r.Body)
+			}
+			return r
+		})
+		if n := superCount(t, "SELECT count(*) FROM charges WHERE id = $1 AND reconciliation_id IS NOT NULL", c4.ID); n != 0 {
+			t.Error("a refused issue froze the charge")
+		}
+		call(t, "GET", "/reconciliations/"+r4.ID, req{tok: tok}).json(t, &r4)
+		if r4.State != "allocated" {
+			t.Errorf("state after a refused issue: %s", r4.State)
+		}
+	})
+
 	t.Run("isolation", func(t *testing.T) {
 		if r := call(t, "GET", "/reconciliations/"+r1.ID, req{tok: tokL}); r.Status != 404 {
 			t.Errorf("L reads K's reconciliation: %d", r.Status)
