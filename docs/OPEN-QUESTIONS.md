@@ -2569,3 +2569,23 @@ Readings taken building the draft (slice 1b-i, #306), the conservative way:
 - **One draft.** Asking for a draft on an asset that has one gives it back; the draft is not
   duplicated.
 - **The commune** of the address is left to slice 1b-ii, with the text Tenure writes.
+
+Readings taken issuing and exporting (slice 1b-ii, #308), the conservative way:
+- **The commune, never the street.** The listing shows the part of the asset's address after its
+  last comma (« 7 rue A, 69003 Lyon » → « 69003 Lyon »); an address without a comma shows no
+  place rather than the street.
+- **Issued as reviewed.** The issue takes the listing's version (If-Match), so the owner issues
+  what they read; the checks run again as of the issue date, and the chosen photos must still be
+  the gallery's or the last exit's.
+- **Wordings in templates.** The PDF and the text for posting come from the versioned templates
+  `listing/v1` (`document.html`, `export.txt`), the excessive-class wording from legal_params
+  `listing`; no wording is in Go. A change adds a template version and never re-renders an issued
+  listing.
+- **The export gives back what was issued.** Its text is written at issue (`export_text`, frozen
+  with the listing), not rebuilt from an asset that may have changed since; its photos are
+  short-lived signed links, a gallery photo removed since included (the issued listing keeps
+  it). The export is a JSON of the text and the links, audited, rather than an archive file.
+- **Closing.** Activating a lease of the asset closes its issued listing, in the activation's
+  transaction, with its own audit event (`listing.close`); a draft stays a draft. The AN is
+  lease-bound: no retention clock at issue, and the clock starts when the lease that closed it
+  ends (Q-68). A listing never followed by a lease keeps its PDF until then.

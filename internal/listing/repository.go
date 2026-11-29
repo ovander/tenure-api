@@ -223,6 +223,8 @@ type listingRow struct {
 	Number       string     `gorm:"column:number"`
 	IssuedAt     *time.Time `gorm:"column:issued_at"`
 	ClosedAt     *time.Time `gorm:"column:closed_at"`
+	ClosingLease *uuid.UUID `gorm:"column:closing_lease_id"`
+	ExportText   string     `gorm:"column:export_text"`
 	Version      int        `gorm:"column:version"`
 	CreatedAt    time.Time  `gorm:"column:created_at"`
 	CreatedBy    string     `gorm:"column:created_by"`
@@ -390,4 +392,66 @@ func (Repository) DropFromDrafts(ctx context.Context, asset, photo uuid.UUID) er
 	}
 	return t.Exec(`DELETE FROM listing_photos lp USING listings l
 		WHERE lp.listing_id = l.id AND l.asset_id = ? AND l.state = 'draft' AND lp.source = 'asset' AND lp.photo_id = ?`, asset, photo).Error
+}
+
+// photoObject is an archived photo a listing shows: its object and caption.
+type photoObject struct {
+	Source        string
+	PhotoID       uuid.UUID
+	ObjectKey     string
+	ObjectVersion string
+	SHA256        string
+	Caption       string
+}
+
+// PhotoObjects returns the archived objects of a listing's photos, in its
+// order: a gallery photo even when removed since (an issued listing keeps
+// what it was issued with), an exit inventory's photo.
+func (Repository) PhotoObjects(ctx context.Context, listing uuid.UUID) ([]photoObject, error) {
+	t, err := db.Tx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rows []photoObject
+	err = t.Raw(`SELECT lp.source::text AS source, lp.photo_id,
+			coalesce(a.object_key, i.object_key) AS object_key, coalesce(a.object_version, i.object_version) AS object_version,
+			coalesce(a.sha256, i.sha256) AS sha256, coalesce(a.caption, '') AS caption
+		FROM listing_photos lp
+		LEFT JOIN asset_photos a ON lp.source = 'asset' AND a.id = lp.photo_id
+		LEFT JOIN inventory_photos i ON lp.source = 'inventory' AND i.id = lp.photo_id
+		WHERE lp.listing_id = ?
+		ORDER BY lp.position`, listing).Scan(&rows).Error
+	return rows, err
+}
+
+// MarkIssued records a draft issued into its document, with the text its
+// export gives back, when its version matches.
+func (Repository) MarkIssued(ctx context.Context, r listingRow, version int) error {
+	t, err := db.Tx(ctx)
+	if err != nil {
+		return err
+	}
+	res := t.Model(&listingRow{}).Where("id = ? AND version = ? AND state = 'draft'", r.ID, version).Updates(map[string]any{
+		"state": "issued", "document_id": r.DocumentID, "number": r.Number, "issued_at": r.IssuedAt, "export_text": r.ExportText,
+		"version": version + 1, "updated_at": r.UpdatedAt, "updated_by": r.UpdatedBy})
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return invariant.ErrStale
+	}
+	return nil
+}
+
+// CloseIssued closes the issued listings of the assets of a lease being
+// activated and links them to it; it returns the listings it closed.
+func (Repository) CloseIssued(ctx context.Context, lease uuid.UUID, assets []uuid.UUID, at time.Time, by string) ([]listingRow, error) {
+	t, err := db.Tx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rows []listingRow
+	err = t.Raw(`UPDATE listings SET state = 'closed', closed_at = ?, closing_lease_id = ?, version = version + 1, updated_at = ?, updated_by = ?
+		WHERE asset_id IN ? AND state = 'issued' RETURNING *`, at, lease, at, by, assets).Scan(&rows).Error
+	return rows, err
 }

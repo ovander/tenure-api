@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"html/template"
 	"strings"
+	texttemplate "text/template"
 	"time"
 
 	"github.com/ovander/tenure-api/internal/money"
@@ -133,6 +134,21 @@ func (Renderer) Render(class Class, version string, data any, f Footer) (html, f
 		return nil, nil, err
 	}
 	return b.Bytes(), fb.Bytes(), nil
+}
+
+// RenderText returns the text of class's template version file name (a
+// text/template .txt beside its document.html, such as a listing's text for
+// posting), with data.
+func (Renderer) RenderText(class Class, version, name string, data any) (string, error) {
+	t, err := texttemplate.New(name).Funcs(texttemplate.FuncMap(funcs)).ParseFS(templates.FS, string(class)+"/"+version+"/"+name)
+	if err != nil {
+		return "", fmt.Errorf("document: template %s/%s/%s: %w", class, version, name, err)
+	}
+	var b strings.Builder
+	if err := t.Execute(&b, data); err != nil {
+		return "", fmt.Errorf("document: render %s/%s: %w", class, name, err)
+	}
+	return b.String(), nil
 }
 
 // SnapshotHash returns the hex SHA-256 of the canonical JSON of the input

@@ -40,6 +40,10 @@ const (
 	// formal notice (MD) and the surety's information (IC) tenure prepares,
 	// or a commissaire de justice's deed uploaded (RENT-SPEC-011, Q-121).
 	ClassRecovery Class = "recovery"
+	// ClassListing is an asset's listing as issued (AN, RENT-SPEC-023,
+	// Q-144), kept like a lease document from the end of the lease that
+	// follows it.
+	ClassListing Class = "listing"
 	// ClassCancellation renders a cancelling document; it is archived and
 	// numbered in the class of the document it cancels (Q-49).
 	ClassCancellation Class = "cancellation"
@@ -50,6 +54,7 @@ var prefixes = map[Class]string{
 	ClassRentCall: "AL", ClassReceipt: "QL", ClassRegularisation: "RG", ClassRevisionNotice: "RV",
 	ClassContract: "CT", ClassAmendment: "AV", ClassDeposit: "DG", ClassTaxSummary: "RF", ClassSurety: "CA",
 	ClassRestitution: "RD", ClassNotice: "CG", ClassRenewal: "PR",
+	ClassListing: "AN",
 }
 
 // Series of the classes that number with several prefixes (RENT-INV-001 §7):
@@ -80,7 +85,8 @@ const (
 // leaseBound classes keep their archive from the lease's end (RENT-SPEC-005):
 // their retain_until stays unset until the lease ends (Q-68).
 var leaseBound = map[Class]bool{ClassContract: true, ClassAmendment: true, ClassDeposit: true, ClassSurety: true,
-	ClassInventory: true, ClassRestitution: true, ClassNotice: true, ClassRenewal: true, ClassRecovery: true}
+	ClassInventory: true, ClassRestitution: true, ClassNotice: true, ClassRenewal: true, ClassRecovery: true,
+	ClassListing: true}
 
 // Financial classes an accountant may download (RENT-FE-001 §5).
 var financial = map[Class]bool{ClassRentCall: true, ClassReceipt: true, ClassRegularisation: true,

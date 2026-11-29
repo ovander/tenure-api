@@ -326,8 +326,8 @@ type ClockStart struct {
 }
 
 // ClockStarts returns the scope's documents with no retain_until whose clock
-// has started (Q-68): lease documents of a lease that ended, and supporting
-// documents of charges.
+// has started (Q-68): lease documents of a lease that ended, a listing whose
+// following lease ended (Q-144), and supporting documents of charges.
 func (Repository) ClockStarts(ctx context.Context) ([]ClockStart, error) {
 	tx, err := db.Tx(ctx)
 	if err != nil {
@@ -338,6 +338,11 @@ func (Repository) ClockStarts(ctx context.Context) ([]ClockStart, error) {
 			FROM documents d JOIN leases l ON l.id = d.lease_id
 			WHERE d.retain_until IS NULL AND d.issued_at IS NOT NULL
 				AND d.class IN ('contract', 'amendment', 'deposit', 'surety', 'inventory', 'restitution', 'notice', 'renewal', 'recovery')
+				AND l.state IN ('ended', 'closed') AND l.end_on IS NOT NULL
+		UNION ALL
+		SELECT d.id, d.object_key, d.object_version, l.end_on AS clock_from, d.issued_at
+			FROM documents d JOIN listings li ON li.document_id = d.id JOIN leases l ON l.id = li.closing_lease_id
+			WHERE d.retain_until IS NULL AND d.issued_at IS NOT NULL AND d.class = 'listing'
 				AND l.state IN ('ended', 'closed') AND l.end_on IS NOT NULL
 		UNION ALL
 		SELECT d.id, d.object_key, d.object_version, make_date(max(c.exercise_year), 12, 31) AS clock_from, d.issued_at

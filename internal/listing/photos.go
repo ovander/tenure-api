@@ -33,6 +33,7 @@ type Service struct {
 	Photos    inventory.PhotoStore
 	Portfolio portfolio.Service
 	Params    params.Repository
+	Issuer    document.Issuer
 	Now       func() time.Time
 	NewID     func() uuid.UUID
 }

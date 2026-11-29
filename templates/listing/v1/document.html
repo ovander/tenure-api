@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>Annonce {{.Number}}</title>{{template "style"}}
+<style>
+.photos { display: flex; flex-wrap: wrap; gap: 6mm; margin-top: 4mm; }
+.photos figure { margin: 0; width: 55mm; }
+.photos img { width: 55mm; height: auto; }
+.photos figcaption { font-size: 8pt; color: #555; }
+.mention { font-weight: bold; }
+</style></head>
+<body>
+<h1>{{.Title}}</h1>
+<p class="meta">Annonce n° {{.Number}} · établie le {{date .IssuedOn}} · location directe par le propriétaire, sans frais d’agence</p>
+<p>{{if .Dwelling}}Logement {{if .Furnished}}meublé{{else}}non meublé{{end}}{{if .SurfaceHundredthsM2}} de {{surface .SurfaceHundredthsM2}}{{end}}{{if .MainRooms}}, {{.MainRooms}} pièce{{if plural .MainRooms}}s{{end}} principale{{if plural .MainRooms}}s{{end}}{{end}}{{else}}Box ou stationnement{{end}}{{if .Commune}}, {{.Commune}}{{end}}. Disponible le {{date .AvailableOn}}.</p>
+<p style="white-space: pre-line">{{.Body}}</p>
+
+<p class="label">Loyer et charges</p>
+<table><tbody>
+<tr><td>Loyer mensuel hors charges</td><td>{{euros .RentCents}}</td></tr>
+<tr><td>Charges{{if eq .ChargesMode "flat"}} (forfait){{else}} (provisions, régularisées chaque année){{end}}</td><td>{{euros .ChargesCents}}</td></tr>
+<tr><td><strong>Total mensuel charges comprises</strong></td><td><strong>{{euros .TotalCents}}</strong></td></tr>
+<tr><td>Dépôt de garantie</td><td>{{euros .DepositCents}}</td></tr>
+</tbody></table>
+{{if .RentControlled}}<p>Logement situé dans une zone d’encadrement des loyers : loyer de référence {{euros .ReferenceRentPerM2}} par m² et par mois, loyer de référence majoré {{euros .ReferenceRentMaxPerM2}} par m² et par mois{{if .ReferenceRentMaxCents}}, soit au plus {{euros .ReferenceRentMaxCents}} pour ce logement{{end}}.</p>{{end}}
+
+{{if .EnergyClass}}<p class="label">Performance énergétique</p>
+<p>Classe énergie : <strong>{{.EnergyClass}}</strong> · classe climat (GES) : <strong>{{.GESClass}}</strong>.</p>
+<p>Montant estimé des dépenses annuelles d’énergie pour un usage standard : entre {{euros .EnergyCostLowCents}} et {{euros .EnergyCostHighCents}} par an (prix de l’énergie de {{.EnergyCostYear}}).</p>
+{{if .ExcessiveWording}}<p class="mention">{{.ExcessiveWording}}</p>{{end}}{{end}}
+
+{{if .Photos}}<p class="label">Photos</p>
+<div class="photos">{{range .Photos}}<figure><img src="{{.Image}}" alt="{{.Caption}}">{{if .Caption}}<figcaption>{{.Caption}}</figcaption>{{end}}</figure>{{end}}</div>{{end}}
+</body></html>
