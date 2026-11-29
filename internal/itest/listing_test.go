@@ -1,0 +1,260 @@
+//go:build integration
+
+package itest
+
+import (
+	"testing"
+
+	"github.com/google/uuid"
+)
+
+const (
+	subListing  = "9988" // owner of the listing scenario (RENT-SPEC-023 slice 1, Q-144)
+	subListingX = "9989" // another owner, who sees none of it
+)
+
+type listingProblem struct {
+	Code string `json:"code"`
+}
+
+type listingView struct {
+	ID           string `json:"id"`
+	AssetID      string `json:"asset_id"`
+	State        string `json:"state"`
+	Title        string `json:"title"`
+	AvailableOn  string `json:"available_on"`
+	Furnished    bool   `json:"furnished"`
+	RentCents    int64  `json:"rent_cents"`
+	ChargesCents int64  `json:"charges_cents"`
+	ChargesMode  string `json:"charges_mode"`
+	DepositCents int64  `json:"deposit_cents"`
+	Photos       []struct {
+		Source  string `json:"source"`
+		PhotoID string `json:"photo_id"`
+	} `json:"photos"`
+	Checks *struct {
+		Ready     bool             `json:"ready"`
+		Missing   []listingProblem `json:"missing"`
+		Forbidden *listingProblem  `json:"forbidden"`
+		Mentions  struct {
+			EnergyClass      string `json:"energy_class"`
+			GESClass         string `json:"ges_class"`
+			ExcessiveWording string `json:"excessive_wording"`
+			TotalCents       int64  `json:"total_cents"`
+			MainRooms        *int   `json:"main_rooms"`
+		} `json:"mentions"`
+	} `json:"checks"`
+	Version int `json:"version"`
+}
+
+func (v listingView) missing() map[string]bool {
+	out := map[string]bool{}
+	if v.Checks != nil {
+		for _, m := range v.Checks.Missing {
+			out[m.Code] = true
+		}
+	}
+	return out
+}
+
+// TestListing covers an asset's draft listing (RENT-SPEC-023 slice 1,
+// Q-144): opened once per asset, prefilled from the asset, its last lease
+// and its gallery; its checks name each mandatory mention missing until the
+// asset and its DPE carry them; a DPE or asset update that does not restate
+// the new figures keeps them; the photos come from the gallery or the last
+// exit inventory, nothing else; If-Match; an issued listing no longer
+// changes; the accountant and another owner see nothing.
+func TestListing(t *testing.T) {
+	tok, tokX := token(t, subListing), token(t, subListingX)
+	var owner, other, ten idv
+	call(t, "PUT", "/me", req{tok: tok, body: map[string]any{"legal_name": "Bailleur Annonce", "address": "7 rue A, Lyon"}}).json(t, &owner)
+	call(t, "PUT", "/me", req{tok: tokX, body: map[string]any{"legal_name": "Bailleur X", "address": "1 rue X"}}).json(t, &other)
+	call(t, "POST", "/tenants", req{tok: tok, body: map[string]any{"names": []string{"Léa Martin"}, "email": "lea@example.test"}}).json(t, &ten)
+
+	// A let apartment, its lease under notice and its exit issued.
+	lease, entry := completedEntry(t, tok, ten.ID, "7 rue A, Lyon")
+	superExec(t, `UPDATE leases SET state = 'notice', end_on = current_date + 30 WHERE id = $1`, lease)
+	exit, first, _ := issuedExit(t, tok, "Bailleur Annonce", lease, entry)
+	var asset string
+	if err := env.super.QueryRow(`SELECT asset_id FROM lease_assets WHERE lease_id = $1`, lease).Scan(&asset); err != nil {
+		t.Fatal(err)
+	}
+	// A photo of the exit's first item, a room of the asset (written past
+	// the issued inventory's own trigger, as the capture would have).
+	exitPhoto := uuid.Must(uuid.NewV7()).String()
+	tx, err := env.super.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(`SET LOCAL session_replication_role = replica`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(`INSERT INTO inventory_photos (id, owner_id, inventory_id, item_id, object_key, sha256, original_sha256, width, height, created_at, created_by)
+		VALUES ($1, $2, $3, $4, 'k', repeat('a', 64), repeat('b', 64), 2, 4, now(), 'itest')`, exitPhoto, owner.ID, exit, first); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	var gallery assetPhotoView
+	postAssetPhoto(t, tok, "", asset, "Séjour", exifJPEG(t)).json(t, &gallery)
+
+	path := "/assets/" + asset + "/listing"
+	if r := call(t, "GET", path, req{tok: tok}); r.Status != 404 {
+		t.Fatalf("no listing yet: %d", r.Status)
+	}
+	var draft listingView
+	t.Run("a draft is prefilled from the asset, its last lease and its gallery", func(t *testing.T) {
+		audited(t, seen, "POST /assets/{id}/listing", 201, func() resp { return call(t, "POST", path, req{tok: tok}) }).json(t, &draft)
+		if draft.State != "draft" || draft.RentCents != 70000 || draft.ChargesCents != 5000 || draft.ChargesMode != "provision" ||
+			len(draft.Photos) != 1 || draft.Photos[0].PhotoID != gallery.ID || draft.Photos[0].Source != "asset" {
+			t.Fatalf("draft %+v", draft)
+		}
+		// One draft per asset: asked again, the same one comes back.
+		var again listingView
+		if r := call(t, "POST", path, req{tok: tok}); r.Status != 200 {
+			t.Errorf("second draft: %d", r.Status)
+		} else {
+			r.json(t, &again)
+		}
+		if again.ID != draft.ID || superCount(t, `SELECT count(*) FROM listings WHERE asset_id = $1`, asset) != 1 {
+			t.Errorf("a second draft %s, first %s", again.ID, draft.ID)
+		}
+		m := draft.missing()
+		for _, code := range []string{"title", "body", "available_on", "surface", "main_rooms", "dpe"} {
+			if !m[code] {
+				t.Errorf("missing %s not named: %v", code, m)
+			}
+		}
+		if draft.Checks.Ready {
+			t.Error("an empty draft is ready")
+		}
+	})
+
+	t.Run("the asset and its DPE complete the mentions", func(t *testing.T) {
+		var a struct {
+			Version int `json:"version"`
+		}
+		call(t, "GET", "/assets/"+asset, req{tok: tok}).json(t, &a)
+		call(t, "PUT", "/assets/"+asset, req{tok: tok, ifMatch: etag(a.Version), body: map[string]any{"kind": "apartment", "address": "7 rue A, Lyon",
+			"surface_hundredths_m2": 4500, "main_rooms": 2}}).json(t, &a)
+		// A client unaware of main_rooms keeps it.
+		call(t, "PUT", "/assets/"+asset, req{tok: tok, ifMatch: etag(a.Version), body: map[string]any{"kind": "apartment", "address": "7 rue A, Lyon",
+			"surface_hundredths_m2": 4500}})
+		if n := superCount(t, `SELECT count(*) FROM assets WHERE id = $1 AND main_rooms = 2`, asset); n != 1 {
+			t.Error("an update without main_rooms erased it")
+		}
+		done := today().AddDays(-30).String()
+		var dpe struct {
+			ID      string `json:"id"`
+			Version int    `json:"version"`
+		}
+		if r := call(t, "POST", "/assets/"+asset+"/diagnostics", req{tok: tok, body: map[string]any{"kind": "dpe", "done_on": done, "result": "D",
+			"ges_class": "e", "energy_cost_low_cents": 90000, "energy_cost_high_cents": 80000, "energy_cost_year": 2023}}); r.Status != 422 {
+			t.Errorf("an estimate low above high: %d %s", r.Status, r.Body)
+		}
+		call(t, "POST", "/assets/"+asset+"/diagnostics", req{tok: tok, body: map[string]any{"kind": "dpe", "done_on": done, "result": "D",
+			"ges_class": "e", "energy_cost_low_cents": 90000, "energy_cost_high_cents": 124000, "energy_cost_year": 2023}}).json(t, &dpe)
+		// Restated without the new figures, the same report keeps them.
+		call(t, "PUT", "/diagnostics/"+dpe.ID, req{tok: tok, ifMatch: etag(dpe.Version), body: map[string]any{"kind": "dpe", "done_on": done, "result": "D"}})
+		if n := superCount(t, `SELECT count(*) FROM asset_diagnostics WHERE id = $1 AND ges_class = 'E' AND energy_cost_high_cents = 124000`, dpe.ID); n != 1 {
+			t.Error("a DPE update without the GES class and the estimate erased them")
+		}
+		avail := today().AddDays(20).String()
+		var got listingView
+		audited(t, seen, "PUT /listings/{id}", 200, func() resp {
+			return call(t, "PUT", "/listings/"+draft.ID, req{tok: tok, ifMatch: etag(draft.Version), body: map[string]any{
+				"title": "T2 lumineux", "body": "Proche du métro.", "available_on": avail, "rent_cents": 70000, "charges_cents": 5000,
+				"charges_mode": "provision", "deposit_cents": 70000,
+				"photos": []map[string]any{{"source": "inventory", "photo_id": exitPhoto}, {"source": "asset", "photo_id": gallery.ID}}}})
+		}).json(t, &got)
+		if got.Checks == nil || !got.Checks.Ready || len(got.Checks.Missing) != 0 {
+			t.Fatalf("checks %+v", got.Checks)
+		}
+		if mm := got.Checks.Mentions; mm.EnergyClass != "D" || mm.GESClass != "E" || mm.ExcessiveWording != "" || mm.TotalCents != 75000 ||
+			mm.MainRooms == nil || *mm.MainRooms != 2 {
+			t.Errorf("mentions %+v", mm)
+		}
+		if len(got.Photos) != 2 || got.Photos[0].PhotoID != exitPhoto || got.Photos[1].PhotoID != gallery.ID {
+			t.Errorf("photos %+v", got.Photos)
+		}
+		draft = got
+
+		// A deposit above one month of an unfurnished rent, and flat-rate
+		// charges on it, are named.
+		call(t, "PUT", "/listings/"+draft.ID, req{tok: tok, ifMatch: etag(draft.Version), body: map[string]any{
+			"title": "T2 lumineux", "body": "Proche du métro.", "available_on": avail, "rent_cents": 70000, "charges_cents": 5000,
+			"charges_mode": "flat", "deposit_cents": 70001, "photos": []map[string]any{{"source": "inventory", "photo_id": exitPhoto}}}}).json(t, &draft)
+		if m := draft.missing(); !m["deposit"] || !m["charges_mode"] || len(m) != 2 {
+			t.Errorf("missing %v", m)
+		}
+	})
+
+	t.Run("only the gallery and the last exit inventory provide photos; If-Match", func(t *testing.T) {
+		body := map[string]any{"title": "T2", "charges_mode": "provision", "photos": []map[string]any{{"source": "asset", "photo_id": exitPhoto}}}
+		if r := call(t, "PUT", "/listings/"+draft.ID, req{tok: tok, ifMatch: etag(draft.Version), body: body}); r.problemType(t) != "listing/photo-unknown" {
+			t.Errorf("an exit photo named as a gallery photo: %d %s", r.Status, r.Body)
+		}
+		body["photos"] = []map[string]any{}
+		if r := call(t, "PUT", "/listings/"+draft.ID, req{tok: tok, ifMatch: etag(draft.Version - 1), body: body}); r.Status != 412 {
+			t.Errorf("a stale update: %d", r.Status)
+		}
+		body["charges_mode"] = "monthly"
+		if r := call(t, "PUT", "/listings/"+draft.ID, req{tok: tok, ifMatch: etag(draft.Version), body: body}); r.Status != 422 {
+			t.Errorf("an unknown charges mode: %d", r.Status)
+		}
+	})
+
+	t.Run("an issued listing no longer changes", func(t *testing.T) {
+		superExec(t, `UPDATE listings SET state = 'issued', issued_at = now(), number = 'AN-TEST' WHERE id = $1`, draft.ID)
+		if r := call(t, "PUT", "/listings/"+draft.ID, req{tok: tok, ifMatch: etag(draft.Version), body: map[string]any{"title": "x", "charges_mode": "provision"}}); r.problemType(t) != "listing/not-draft" {
+			t.Errorf("update of an issued listing: %d %s", r.Status, r.Body)
+		}
+		if _, err := env.super.Exec(`UPDATE listings SET title = 'x' WHERE id = $1`, draft.ID); err == nil {
+			t.Error("an issued listing's title changed")
+		}
+		if _, err := env.super.Exec(`INSERT INTO listing_photos (owner_id, listing_id, source, photo_id, position) VALUES ($1, $2, 'asset', $3, 5)`,
+			owner.ID, draft.ID, gallery.ID); err == nil {
+			t.Error("an issued listing's photos changed")
+		}
+		var cur listingView
+		call(t, "GET", path, req{tok: tok}).json(t, &cur)
+		if cur.ID != draft.ID || cur.State != "issued" || cur.Checks != nil {
+			t.Errorf("the last listing %+v", cur)
+		}
+		// A new draft replaces it.
+		var next listingView
+		call(t, "POST", path, req{tok: tok}).json(t, &next)
+		if next.ID == draft.ID || next.State != "draft" {
+			t.Errorf("new draft %+v", next)
+		}
+		// A gallery photo removed leaves the draft too (Graphify, #307).
+		if len(next.Photos) != 1 || next.Photos[0].PhotoID != gallery.ID {
+			t.Fatalf("new draft photos %+v", next.Photos)
+		}
+		call(t, "DELETE", "/asset-photos/"+gallery.ID, req{tok: tok})
+		call(t, "GET", path, req{tok: tok}).json(t, &next)
+		if len(next.Photos) != 0 {
+			t.Errorf("the draft still shows a removed photo: %+v", next.Photos)
+		}
+	})
+
+	t.Run("the accountant and another owner see nothing", func(t *testing.T) {
+		superExec(t, `INSERT INTO owner_grants (id, owner_id, grantee_sub, role, granted_at, created_by, updated_at, updated_by)
+			VALUES ($1, $2, $3, 'accountant', now(), 'itest', now(), 'itest')`, uuid.Must(uuid.NewV7()), owner.ID, subAPA)
+		if r := call(t, "GET", path, req{tok: token(t, subAPA), scope: owner.ID}); r.Status != 403 {
+			t.Errorf("the accountant reads the listing: %d", r.Status)
+		}
+		if r := call(t, "GET", path, req{tok: tokX}); r.Status != 404 {
+			t.Errorf("another owner reads the listing: %d", r.Status)
+		}
+		if r := call(t, "POST", path, req{tok: tokX}); r.Status != 404 {
+			t.Errorf("another owner opens a draft: %d", r.Status)
+		}
+		if r := call(t, "PUT", "/listings/"+draft.ID, req{tok: tokX, ifMatch: etag(draft.Version), body: map[string]any{"charges_mode": "provision"}}); r.Status != 404 {
+			t.Errorf("another owner updates: %d", r.Status)
+		}
+		rlsZeroRows(t, owner.ID, other.ID, subListing, subListingX, asset, map[string]string{
+			"listings": "owner_id = $1", "listing_photos": "owner_id = $1"})
+	})
+}

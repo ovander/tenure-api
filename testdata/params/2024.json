@@ -244,6 +244,22 @@
       "source_url": "https://www.legifrance.gouv.fr/loda/id/JORFTEXT000000509310/"
     },
     {
+      "key": "listing",
+      "effective_from": "2024-01-01",
+      "value": {
+        "excessive_classes": [
+          "F",
+          "G"
+        ],
+        "excessive_wording": "Logement à consommation énergétique excessive",
+        "reference_rent": {
+          "zones": {}
+        }
+      },
+      "source": "RENT-SPEC-023, Q-144 (à vérifier sur Légifrance) : CCH L126-33 et loi 2021-1104 art. 148 (classes énergie et GES, estimation des coûts annuels d’énergie, mention « logement à consommation énergétique excessive » pour les classes F et G) ; loi 89-462 art. 17 et loi ELAN art. 140 (loyer de référence et loyer de référence majoré par m² en zone encadrée, par zone et catégorie comme rent_control.zone_ceiling, ajoutés quand un bien est dans la zone)",
+      "source_url": "https://www.legifrance.gouv.fr/jorf/id/JORFTEXT000043956924"
+    },
+    {
       "key": "bank.matching",
       "effective_from": "2024-01-01",
       "value": {

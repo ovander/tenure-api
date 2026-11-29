@@ -101,50 +101,25 @@ func (s Service) UploadPhoto(ctx context.Context, p *auth.Principal, requestID s
 		return PhotoView{}, err
 	}
 	id := s.NewID()
-	qkey := document.QuarantinePrefix + sc.OwnerID.String() + "/" + id.String()
-	h := sha256.New()
-	limited := io.LimitReader(in.File, document.MaxUploadBytes+1)
-	var raw bytes.Buffer
-	qversion, err := s.Photos.Store.PutQuarantine(ctx, qkey, io.TeeReader(io.TeeReader(limited, h), &raw))
-	defer func() {
-		if qversion != "" {
-			if err := s.Photos.Store.Delete(context.WithoutCancel(ctx), qkey, qversion); err != nil {
-				slog.WarnContext(ctx, "quarantine delete failed", "key", qkey, "error", err)
-			}
-		}
-	}()
-	if err != nil {
-		return PhotoView{}, err
-	}
-	if raw.Len() > document.MaxUploadBytes {
-		return PhotoView{}, invariant.New(document.TypeUploadTooLarge, fmt.Sprintf("more than %d bytes", document.MaxUploadBytes))
-	}
-	original := hex.EncodeToString(h.Sum(nil))
-	verdict, err := s.scanQuarantined(ctx, qkey, qversion)
-	if err != nil {
-		slog.ErrorContext(ctx, "photo scan failed", "error", err, "request_id", requestID)
-		return PhotoView{}, invariant.New(document.TypeScanUnavailable, "")
-	}
-	if !verdict.Clean {
-		slog.WarnContext(ctx, "photo rejected by antivirus", "owner_id", sc.OwnerID, "sub", p.Sub, "signature", verdict.Signature,
-			"sha256", original, "size", raw.Len(), "request_id", requestID)
+	c, err := s.Photos.Ingest(ctx, sc.OwnerID, id, in.File)
+	if c.Infected != "" {
+		slog.WarnContext(ctx, "photo rejected by antivirus", "owner_id", sc.OwnerID, "sub", p.Sub, "signature", c.Infected,
+			"sha256", c.OriginalSHA256, "size", c.OriginalSize, "request_id", requestID)
 		if err := s.DB.InScope(ctx, sc, func(ctx context.Context) error {
 			return audit.Record(ctx, "inventory.photo.reject", audit.Entity{Type: "inventory", ID: in.InventoryID.String()}, nil,
-				map[string]any{"sha256": original, "size_bytes": raw.Len(), "signature": verdict.Signature})
+				map[string]any{"sha256": c.OriginalSHA256, "size_bytes": c.OriginalSize, "signature": c.Infected})
 		}); err != nil {
 			return PhotoView{}, err
 		}
-		return PhotoView{}, invariant.New(document.TypeInfected, verdict.Signature)
-	}
-	cleaned, w, hgt, err := CleanPhoto(raw.Bytes())
-	if errors.Is(err, ErrNotPhoto) {
-		return PhotoView{}, invariant.New(TypePhotoNotImage, "")
 	}
 	if err != nil {
+		if errors.Is(err, errScan) {
+			slog.ErrorContext(ctx, "photo scan failed", "error", err, "request_id", requestID)
+			return PhotoView{}, invariant.New(document.TypeScanUnavailable, "")
+		}
 		return PhotoView{}, err
 	}
-	sum := sha256.Sum256(cleaned)
-	cleanHash := hex.EncodeToString(sum[:])
+	cleaned, w, hgt, original, cleanHash := c.Bytes, c.Width, c.Height, c.OriginalSHA256, c.SHA256
 	var out PhotoView
 	err = s.DB.InScope(ctx, sc, func(ctx context.Context) error {
 		if _, err := s.photoTarget(ctx, in); err != nil {
@@ -172,7 +147,7 @@ func (s Service) UploadPhoto(ctx context.Context, p *auth.Principal, requestID s
 		}
 		out = photoView(row)
 		return audit.Record(ctx, "inventory.photo.add", audit.Entity{Type: "inventory", ID: in.InventoryID.String()}, nil,
-			map[string]any{"photo": out, "original_sha256": original, "original_size_bytes": raw.Len(), "size_bytes": len(cleaned)})
+			map[string]any{"photo": out, "original_sha256": original, "original_size_bytes": c.OriginalSize, "size_bytes": len(cleaned)})
 	})
 	return out, err
 }
@@ -206,13 +181,82 @@ func (s Service) photoTarget(ctx context.Context, in PhotoInput) (uuid.UUID, err
 	return inv.LeaseID, nil
 }
 
-func (s Service) scanQuarantined(ctx context.Context, key, version string) (document.Verdict, error) {
-	r, err := s.Photos.Store.Open(ctx, key, version)
+// Cleaned is an upload the photo pipeline cleared: the cleaned JPEG, its
+// size and hash, and the upload's own hash and size. Infected names the
+// antivirus signature when the upload was refused as infected.
+type Cleaned struct {
+	Bytes          []byte
+	Width, Height  int
+	SHA256         string
+	OriginalSHA256 string
+	OriginalSize   int
+	Infected       string
+}
+
+// errScan marks a failure of the antivirus itself (fail closed).
+var errScan = errors.New("inventory: photo scan failed")
+
+// Ingest runs the photo pipeline on an upload, for an inventory photo or an
+// asset's (RENT-SPEC-023): the upload waits in quarantine under
+// <quarantine>/<owner>/<id> (capped at document.MaxUploadBytes, hashed as it
+// streams) while the antivirus scans it, failing closed; a clean JPEG or PNG
+// is decoded, turned upright, stripped of every metadata (no GPS position)
+// and re-encoded. The quarantined object is always deleted. An infected
+// upload returns Infected set and document.TypeInfected; the caller records
+// its audit event.
+func (ps PhotoStore) Ingest(ctx context.Context, owner, id uuid.UUID, file io.Reader) (Cleaned, error) {
+	if ps.Scanner == nil {
+		return Cleaned{}, invariant.New(document.TypeScanUnavailable, "no scanner configured")
+	}
+	qkey := document.QuarantinePrefix + owner.String() + "/" + id.String()
+	h := sha256.New()
+	limited := io.LimitReader(file, document.MaxUploadBytes+1)
+	var raw bytes.Buffer
+	qversion, err := ps.Store.PutQuarantine(ctx, qkey, io.TeeReader(io.TeeReader(limited, h), &raw))
+	defer func() {
+		if qversion != "" {
+			if err := ps.Store.Delete(context.WithoutCancel(ctx), qkey, qversion); err != nil {
+				slog.WarnContext(ctx, "quarantine delete failed", "key", qkey, "error", err)
+			}
+		}
+	}()
+	if err != nil {
+		return Cleaned{}, err
+	}
+	if raw.Len() > document.MaxUploadBytes {
+		return Cleaned{}, invariant.New(document.TypeUploadTooLarge, fmt.Sprintf("more than %d bytes", document.MaxUploadBytes))
+	}
+	c := Cleaned{OriginalSHA256: hex.EncodeToString(h.Sum(nil)), OriginalSize: raw.Len()}
+	verdict, err := ps.scanQuarantined(ctx, qkey, qversion)
+	if err != nil {
+		return c, fmt.Errorf("%w: %w", errScan, err)
+	}
+	if !verdict.Clean {
+		c.Infected = verdict.Signature
+		return c, invariant.New(document.TypeInfected, verdict.Signature)
+	}
+	cleaned, w, hgt, err := CleanPhoto(raw.Bytes())
+	if errors.Is(err, ErrNotPhoto) {
+		return c, invariant.New(TypePhotoNotImage, "")
+	}
+	if err != nil {
+		return c, err
+	}
+	sum := sha256.Sum256(cleaned)
+	c.Bytes, c.Width, c.Height, c.SHA256 = cleaned, w, hgt, hex.EncodeToString(sum[:])
+	return c, nil
+}
+
+// IsScanFailure says err is a failure of the antivirus itself.
+func IsScanFailure(err error) bool { return errors.Is(err, errScan) }
+
+func (ps PhotoStore) scanQuarantined(ctx context.Context, key, version string) (document.Verdict, error) {
+	r, err := ps.Store.Open(ctx, key, version)
 	if err != nil {
 		return document.Verdict{}, err
 	}
 	defer func() { _ = r.Close() }()
-	return s.Photos.Scanner.Scan(ctx, r)
+	return ps.Scanner.Scan(ctx, r)
 }
 
 // PhotoContent returns a short-lived link to a photo, shown inline (an

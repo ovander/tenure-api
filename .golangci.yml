@@ -15,7 +15,7 @@ linters:
     misspell:
       # User-facing strings are French (CLAUDE.md, Language); these are
       # correct French words, not misspelt English.
-      ignore-rules: [partiel, exemple, chambre, chambres, compteur, compteurs, tust]
+      ignore-rules: [partiel, exemple, chambre, chambres, compteur, compteurs, tust, principales]
     revive:
       rules:
         - name: exported

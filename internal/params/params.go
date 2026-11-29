@@ -73,6 +73,9 @@ const (
 	// KeyOverviewSetup is when a blocked draft lease reaches the cockpit
 	// (RENT-FE-001 §4c, Q-140).
 	KeyOverviewSetup = "overview.setup"
+	// KeyListing is what an asset's listing must show (RENT-SPEC-023,
+	// Q-144).
+	KeyListing = "listing"
 	// KeyBankMatching is how bank credits are matched to rent (Q-124).
 	KeyBankMatching = "bank.matching"
 	// KeyBankCharges is how bank debits are matched to charges (Q-125).
@@ -635,6 +638,30 @@ func (s Set) OverviewSetup(asOf period.Date) (OverviewSetup, error) {
 	var r OverviewSetup
 	err := s.Decode(KeyOverviewSetup, asOf, &r)
 	return r, err
+}
+
+// Listing is what an asset's listing must show (RENT-SPEC-023, Q-144): the
+// DPE energy classes that carry ExcessiveWording, and the reference rent
+// (loyer de référence, not majoré) in cents per m² per month by zone and
+// category, read beside rent_control.zone_ceiling for a rent-controlled
+// asset.
+type Listing struct {
+	ExcessiveClasses []string    `json:"excessive_classes"`
+	ExcessiveWording string      `json:"excessive_wording"`
+	ReferenceRent    ZoneCeiling `json:"reference_rent"`
+}
+
+// Listing returns the listing rules in force on asOf; the wording must be
+// present.
+func (s Set) Listing(asOf period.Date) (Listing, error) {
+	var r Listing
+	if err := s.Decode(KeyListing, asOf, &r); err != nil {
+		return r, err
+	}
+	if r.ExcessiveWording == "" {
+		return r, fmt.Errorf("params: %s has no excessive_wording", KeyListing)
+	}
+	return r, nil
 }
 
 // BankMatching is how bank credits are matched to rent calls (RENT-SPEC-013,

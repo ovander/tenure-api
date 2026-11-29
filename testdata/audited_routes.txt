@@ -49,6 +49,11 @@ POST /inventories/{id}/signatures +
 POST /inventories/{id}/signatures/refresh +
 POST /inventories/{id}/signatures/cancel
 POST /inventories/{id}/photos
+POST /assets/{id}/photos
+PUT /asset-photos/{id}
+DELETE /asset-photos/{id}
+POST /assets/{id}/listing
+PUT /listings/{id}
 POST /inventories/{id}/completions
 PUT /completions/{id} +
 POST /vetuste-grids
