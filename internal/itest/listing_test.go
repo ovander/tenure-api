@@ -393,4 +393,55 @@ func TestListing(t *testing.T) {
 		rlsZeroRows(t, owner.ID, other.ID, subListing, subListingX, asset, map[string]string{
 			"listings": "owner_id = $1", "listing_photos": "owner_id = $1"})
 	})
+	t.Run("a vacant asset's reletting steps, each done when its fact is", func(t *testing.T) {
+		var flat idv
+		call(t, "POST", "/assets", req{tok: tok, body: map[string]any{"kind": "apartment", "address": "9 rue B, Lyon",
+			"surface_hundredths_m2": 3000, "main_rooms": 1}}).json(t, &flat)
+		steps := func() []string {
+			t.Helper()
+			var v struct {
+				Actions []struct {
+					Kind string `json:"kind"`
+				} `json:"actions"`
+			}
+			call(t, "GET", "/overview/next?asset_id="+flat.ID, req{tok: tok}).json(t, &v)
+			var out []string
+			for _, a := range v.Actions {
+				if a.Kind != "diagnostic_missing" {
+					out = append(out, a.Kind)
+				}
+			}
+			return out
+		}
+		want := func(kinds ...string) {
+			t.Helper()
+			if got := steps(); strings.Join(got, ",") != strings.Join(kinds, ",") {
+				t.Errorf("steps %v, want %v", got, kinds)
+			}
+		}
+		want("layout", "rent_check", "photos", "listing", "lease_create")
+		if r := call(t, "POST", "/assets/"+flat.ID+"/layout/seed", req{tok: tok, body: map[string]any{"bedrooms": 0}}); r.Status != 201 {
+			t.Fatalf("seed: %d %s", r.Status, r.Body)
+		}
+		want("rent_check", "photos", "listing", "lease_create")
+		postAssetPhoto(t, tok, "", flat.ID, "", exifJPEG(t))
+		want("rent_check", "listing", "lease_create")
+		var d listingView
+		call(t, "POST", "/assets/"+flat.ID+"/listing", req{tok: tok}).json(t, &d)
+		want("rent_check", "listing", "lease_create")
+		call(t, "PUT", "/listings/"+d.ID, req{tok: tok, ifMatch: etag(d.Version), body: map[string]any{"rent_cents": 50000, "charges_mode": "provision"}})
+		want("listing", "lease_create")
+		// The accountant sees no reletting step: the listing is not theirs to see.
+		var v struct {
+			Actions []struct {
+				Kind string `json:"kind"`
+			} `json:"actions"`
+		}
+		call(t, "GET", "/overview/next?asset_id="+flat.ID, req{tok: token(t, subAPA), scope: owner.ID}).json(t, &v)
+		for _, a := range v.Actions {
+			if a.Kind == "listing" || a.Kind == "photos" || a.Kind == "rent_check" {
+				t.Errorf("the accountant sees the reletting step %s", a.Kind)
+			}
+		}
+	})
 }

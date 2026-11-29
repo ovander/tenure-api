@@ -230,11 +230,13 @@ func (s Service) NextFor(ctx context.Context, p *auth.Principal, requestID strin
 			if err != nil {
 				return err
 			}
+			draft := false
 			for _, l := range ls {
 				if !containsID(byLease[l.ID], *assetID) {
 					continue
 				}
 				if l.State == "draft" {
+					draft = true
 					if noLayout[*assetID] && na.DraftWithoutLayout == "" {
 						na.DraftWithoutLayout = l.ID.String()
 					}
@@ -249,6 +251,16 @@ func (s Service) NextFor(ctx context.Context, p *auth.Principal, requestID strin
 				if !na.Let || b.Type != lease.TypeDiagnosticExpired {
 					na.Diagnostics = append(na.Diagnostics, b)
 				}
+			}
+			// A vacant asset with no lease in preparation: its reletting steps,
+			// for those who may see its listing (not an accountant).
+			if !na.Let && !draft && p.Active.Role != auth.RoleAccountant {
+				r, err := s.Listing.RelettingInTx(ctx, *assetID, today)
+				if err != nil {
+					return err
+				}
+				na.Reletting = &RelettingFacts{Layout: !noLayout[*assetID], RentChecked: r.RentChecked, Photos: r.Photos,
+					ListingIssued: r.ListingIssued, ListingID: r.ListingID}
 			}
 			nf.Asset = na
 			if it := pick(func(it calendar.Item) bool { return it.AssetID == na.ID }); it != nil {

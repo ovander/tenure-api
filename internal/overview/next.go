@@ -20,6 +20,10 @@ const (
 	ActLeaseCreate       = "lease_create"
 	ActDiagnosticMissing = "diagnostic_missing"
 	ActLayout            = "layout"
+	// The reletting steps of a vacant asset (RENT-SPEC-023, Q-144).
+	ActRentCheck = "rent_check"
+	ActPhotos    = "photos"
+	ActListing   = "listing"
 )
 
 // NextLease is a lease as its next steps read it.
@@ -50,6 +54,19 @@ type NextAsset struct {
 	// Leases are the leases covering the asset, any state: a lease's arrears
 	// show on each of its assets, not only on the one it is filed under.
 	Leases []string `json:"leases,omitempty"`
+	// Reletting is set on a vacant asset with no draft lease: its reletting
+	// steps (RENT-SPEC-023, Q-144).
+	Reletting *RelettingFacts `json:"reletting,omitempty"`
+}
+
+// RelettingFacts are what the reletting steps of a vacant asset read: its
+// layout, its listing's rent checked, its photos, its listing issued.
+type RelettingFacts struct {
+	Layout        bool   `json:"layout"`
+	RentChecked   bool   `json:"rent_checked"`
+	Photos        int    `json:"photos"`
+	ListingIssued bool   `json:"listing_issued"`
+	ListingID     string `json:"listing_id,omitempty"`
 }
 
 // DateItem is the next calendar date of a lease or an asset.
@@ -74,7 +91,7 @@ type NextFacts struct {
 // the exit, the deposit, the closing, a lease to create, a diagnostic, the
 // layout). Days counts from Since to today, as for an anomaly.
 type Action struct {
-	Kind       string `json:"kind" enums:"blocker,contract_generate,contract_upload,activate,exit_inventory,deposit_settle,close,lease_create,diagnostic_missing,layout,rent_call_missing,payment_overdue,receipt_missing,irl_revision_due,regularisation_due,inventory_missing,diagnostic_expiring,deposit_deadline,lease_blocked,payment_unmatched,lease_warning,deposit_not_received"`
+	Kind       string `json:"kind" enums:"blocker,contract_generate,contract_upload,activate,exit_inventory,deposit_settle,close,lease_create,diagnostic_missing,layout,rent_check,photos,listing,rent_call_missing,payment_overdue,receipt_missing,irl_revision_due,regularisation_due,inventory_missing,diagnostic_expiring,deposit_deadline,lease_blocked,payment_unmatched,lease_warning,deposit_not_received"`
 	Severity   string `json:"severity" enums:"blocking,to_act,to_watch"`
 	LeaseID    string `json:"lease_id,omitempty"`
 	AssetID    string `json:"asset_id,omitempty"`
@@ -101,7 +118,9 @@ type NextView struct {
 // running lease the cockpit's anomalies about it, the exit inventory under
 // notice; for an ended lease the deposit, then its closing; for an asset its
 // diagnostics, its regularisations, the arrears of the leases covering it
-// (Q-142), a lease to create, its layout.
+// (Q-142), on a vacant asset with no draft its reletting steps (layout, rent
+// checked, a photo, the listing issued, Q-144), a lease to create, and the
+// layout a draft lease waits for.
 func Next(f NextFacts) NextView {
 	v := NextView{Actions: []Action{}, NextDate: f.NextDate}
 	add := func(a Anomaly) {
@@ -201,6 +220,22 @@ func Next(f NextFacts) NextView {
 			return x.AssetID == a.ID && x.LeaseID == "" && (x.Kind == KindRegularisationDue ||
 				(x.Kind == KindDiagnosticExpiring && !seen[x.Ref]))
 		})
+		// The reletting steps, in order: layout, rent, a photo, the listing,
+		// then the lease to create (RENT-SPEC-023, Q-144).
+		if r := a.Reletting; r != nil && !a.Let {
+			if !r.Layout {
+				add(Anomaly{Kind: ActLayout, Severity: SeverityToAct, AssetID: a.ID})
+			}
+			if !r.RentChecked {
+				add(Anomaly{Kind: ActRentCheck, Severity: SeverityToAct, AssetID: a.ID, Ref: r.ListingID})
+			}
+			if r.Photos == 0 {
+				add(Anomaly{Kind: ActPhotos, Severity: SeverityToAct, AssetID: a.ID})
+			}
+			if !r.ListingIssued {
+				add(Anomaly{Kind: ActListing, Severity: SeverityToAct, AssetID: a.ID, Ref: r.ListingID})
+			}
+		}
 		if !a.Let {
 			add(Anomaly{Kind: ActLeaseCreate, Severity: SeverityToAct, AssetID: a.ID})
 		}

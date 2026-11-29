@@ -61,6 +61,9 @@ type Facts struct {
 	MainRooms *int
 	DPE       *DPE
 	AsOf      period.Date
+	// Relocation is the relocation rule a new lease of the asset would meet
+	// (the previous rent revised by IRL), for an asset in a zone tendue.
+	Relocation *lease.Relocation
 }
 
 // Problem is a mention a listing lacks or gets wrong, by code, with what to
@@ -88,6 +91,9 @@ type Mentions struct {
 	DepositCapCents       *money.Cents `json:"deposit_cap_cents,omitempty"`
 	RentControlled        bool         `json:"rent_controlled"`
 	DPEExpiresOn          *period.Date `json:"dpe_expires_on,omitempty" swaggertype:"string" format:"date"`
+	// RelocationLimitCents is the previous lease's rent revised by IRL, the
+	// most a new lease may ask in a zone tendue without an exemption.
+	RelocationLimitCents  *money.Cents `json:"relocation_limit_cents,omitempty"`
 	ReferenceRentPerM2    *int64       `json:"reference_rent_per_m2_cents,omitempty"`
 	ReferenceRentMaxPerM2 *int64       `json:"reference_rent_max_per_m2_cents,omitempty"`
 }
@@ -96,11 +102,30 @@ type Mentions struct {
 // Missing lists each mention that is absent or inconsistent with the asset;
 // Forbidden is set when the dwelling may not be let at all on its
 // available-from date (its DPE class).
+//
+// Warnings do not stop the issue: the relocation rule, which an exemption
+// recorded on the lease may lift and which the lease's creation enforces.
 type Checks struct {
 	Ready     bool      `json:"ready"`
 	Missing   []Problem `json:"missing"`
 	Forbidden *Problem  `json:"forbidden,omitempty"`
+	Warnings  []Problem `json:"warnings"`
 	Mentions  Mentions  `json:"mentions"`
+}
+
+// rentCodes are the problems that leave a listing's rent unchecked (the
+// reletting step rent_check).
+var rentCodes = map[string]bool{"rent": true, "reference_rent": true, "rent_above_ceiling": true}
+
+// RentChecked reports whether the listing's rent is set and within the
+// rent-control ceiling.
+func (c Checks) RentChecked() bool {
+	for _, m := range c.Missing {
+		if rentCodes[m.Code] {
+			return false
+		}
+	}
+	return true
 }
 
 // Check returns a listing's mentions and every rule it breaks (RENT-SPEC-023,
@@ -122,7 +147,7 @@ type Checks struct {
 // It reads no clock: the caller passes the check date.
 func Check(f Facts, ps params.Set) (Checks, error) {
 	var c Checks
-	c.Missing = []Problem{}
+	c.Missing, c.Warnings = []Problem{}, []Problem{}
 	miss := func(code, detail string) { c.Missing = append(c.Missing, Problem{Code: code, Detail: detail}) }
 	t := f.Terms
 	asOf := f.AsOf
@@ -176,6 +201,22 @@ func Check(f Facts, ps params.Set) (Checks, error) {
 			if err := checkRentControl(&c, f, asOf, rules, ps, miss); err != nil {
 				return c, err
 			}
+		}
+	}
+
+	if r := f.Relocation; r != nil && r.Applies && f.Asset.Tense() {
+		switch {
+		case r.IndexMissing:
+			c.Warnings = append(c.Warnings, Problem{Code: "relocation_index",
+				Detail: "L’indice IRL qui révise le loyer du bail précédent n’est pas encore publié : le plafond de relocation sera vérifié à la création du bail."})
+		case t.RentCents > r.LimitCents:
+			limit := r.LimitCents
+			c.Mentions.RelocationLimitCents = &limit
+			c.Warnings = append(c.Warnings, Problem{Code: "rent_above_relocation",
+				Detail: fmt.Sprintf("En zone tendue, le loyer ne peut dépasser celui du bail précédent révisé, soit %s, sauf exception (travaux, loyer sous-évalué) à justifier dans le bail.", document.Euros(limit))})
+		default:
+			limit := r.LimitCents
+			c.Mentions.RelocationLimitCents = &limit
 		}
 	}
 
