@@ -20855,6 +20855,10 @@
                 "asset_id": {
                     "type": "string"
                 },
+                "count": {
+                    "description": "Count is the number of overdue rent calls a payment_overdue groups.",
+                    "type": "integer"
+                },
                 "days": {
                     "type": "integer"
                 },
@@ -20927,6 +20931,10 @@
                 },
                 "asset_id": {
                     "type": "string"
+                },
+                "count": {
+                    "description": "Count is the number of rent calls a payment_overdue groups: one item\nper lease, its total outstanding, since its oldest due date (Q-142).",
+                    "type": "integer"
                 },
                 "days": {
                     "type": "integer"

@@ -35,6 +35,7 @@ type overviewView struct {
 		DocumentID  string `json:"document_id"`
 		Ref         string `json:"ref"`
 		AmountCents int64  `json:"amount_cents"`
+		Count       int    `json:"count"`
 		Since       string `json:"since"`
 		Days        int    `json:"days"`
 	} `json:"anomalies"`
@@ -158,9 +159,27 @@ func TestOverview(t *testing.T) {
 		}
 	}
 	for _, a := range v.Anomalies {
-		if a.Kind == "payment_overdue" && (a.AmountCents != 75000 || a.Severity != "to_act" || a.Days <= th.OverdueGraceDays) {
+		// One item per lease, its calls counted, no single document (Q-142).
+		if a.Kind == "payment_overdue" && (a.AmountCents != 75000 || a.Count != 1 || a.DocumentID != "" || a.Severity != "to_act" || a.Days <= th.OverdueGraceDays) {
 			t.Errorf("payment_overdue %+v", a)
 		}
+	}
+	// The asset's next steps show its lease's arrears (Q-142).
+	var next struct {
+		Actions []struct {
+			Kind        string `json:"kind"`
+			LeaseID     string `json:"lease_id"`
+			AmountCents int64  `json:"amount_cents"`
+			Count       int    `json:"count"`
+		} `json:"actions"`
+	}
+	call(t, "GET", "/overview/next?asset_id="+a1.ID, req{tok: tok}).json(t, &next)
+	arrears := false
+	for _, x := range next.Actions {
+		arrears = arrears || (x.Kind == "payment_overdue" && x.LeaseID == l1.ID && x.AmountCents == 75000 && x.Count == 1)
+	}
+	if !arrears {
+		t.Errorf("the asset does not show its lease's arrears: %+v", next.Actions)
 	}
 	// 3. Paid: the receipt awaited within the delay, then late, then issued.
 	var pay struct {

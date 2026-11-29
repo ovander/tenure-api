@@ -79,6 +79,7 @@ func TestNextAsset(t *testing.T) {
 	exp := Anomaly{Kind: KindDiagnosticExpiring, Severity: SeverityToWatch, AssetID: "A1", Ref: "erp", Since: d("2026-12-01")}
 	dup := Anomaly{Kind: KindDiagnosticExpiring, Severity: SeverityToWatch, AssetID: "A1", Ref: "dpe", Since: d("2026-12-01")}
 	leaseOf := Anomaly{Kind: KindPaymentOverdue, Severity: SeverityToAct, AssetID: "A1", LeaseID: "L1", Since: d("2026-11-05")}
+	leaseIRL := Anomaly{Kind: KindIRLRevisionDue, Severity: SeverityToAct, AssetID: "A1", LeaseID: "L1", Since: d("2026-10-20")}
 	for _, c := range []struct {
 		name string
 		a    NextAsset
@@ -86,8 +87,9 @@ func TestNextAsset(t *testing.T) {
 		want []string
 	}{
 		{"vacant, a DPE missing", NextAsset{ID: "A1", Diagnostics: []BlockerOf{{Ref: "dpe"}}}, nil, []string{ActDiagnosticMissing, ActLeaseCreate}},
-		{"let, its regularisation and an expiry, not its lease's anomalies", NextAsset{ID: "A1", Let: true},
-			[]Anomaly{reg, exp, leaseOf}, []string{KindRegularisationDue, KindDiagnosticExpiring}},
+		// Its lease's arrears, as one item (Q-142); its lease's other anomalies stay on the lease.
+		{"let, its regularisation, an expiry and its lease's arrears", NextAsset{ID: "A1", Let: true},
+			[]Anomaly{reg, exp, leaseOf, leaseIRL}, []string{KindRegularisationDue, KindDiagnosticExpiring, KindPaymentOverdue}},
 		{"an expiry already a missing diagnostic", NextAsset{ID: "A1", Let: true, Diagnostics: []BlockerOf{{Ref: "dpe"}}}, []Anomaly{dup},
 			[]string{ActDiagnosticMissing}},
 		{"a draft without a layout", NextAsset{ID: "A1", DraftWithoutLayout: "L2"}, nil, []string{ActLeaseCreate, ActLayout}},

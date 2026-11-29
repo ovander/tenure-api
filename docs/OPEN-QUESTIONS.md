@@ -2456,3 +2456,13 @@ warning on a running lease, a payment not applied. RENT-FE-001 §4c specifies th
     to create while no running lease covers it, and its layout while a draft lease of it has
     none.
 
+**Q-142 Overdue rent per lease, and on the asset — Decided (owner, 2026-11-29; #294).** The 1.0
+gate rehearsal found one « impayé » per overdue rent call in the cockpit, while its recovery
+card counts leases, and an asset's « Prochaine étape » card that never showed its lease's
+arrears. Decided:
+- `payment_overdue` is one item per lease: `amount_cents` is the total left on its overdue
+  calls, `count` their number, `since` the oldest due date (so the item sorts by its oldest
+  debt). It names no `document_id`; the calls are on the lease's billing tab. A missing receipt
+  stays one item per call, each an action on its document;
+- an asset's next steps include its leases' `payment_overdue`, linking to the lease's billing
+  tab; the lease's other anomalies stay on the lease.

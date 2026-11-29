@@ -78,8 +78,10 @@ type Action struct {
 	// Diagnostic is the diagnostic kind a blocker is about.
 	Diagnostic  string      `json:"diagnostic,omitempty" enums:"dpe,erp,electricity,gas,lead,asbestos"`
 	AmountCents money.Cents `json:"amount_cents,omitempty"`
-	Since       period.Date `json:"since" swaggertype:"string" format:"date"`
-	Days        int         `json:"days"`
+	// Count is the number of overdue rent calls a payment_overdue groups.
+	Count int         `json:"count,omitempty"`
+	Since period.Date `json:"since" swaggertype:"string" format:"date"`
+	Days  int         `json:"days"`
 }
 
 // NextView is the next steps of a lease or an asset, the first one first,
@@ -185,6 +187,10 @@ func Next(f NextFacts) NextView {
 			add(Anomaly{Kind: ActDiagnosticMissing, Severity: SeverityToAct, AssetID: a.ID, Ref: b.Ref, Diagnostic: b.Ref})
 		}
 		about(func(x Anomaly) bool {
+			// A lease's arrears show on its asset too, as one item (Q-142).
+			if x.Kind == KindPaymentOverdue {
+				return x.AssetID == a.ID
+			}
 			return x.AssetID == a.ID && x.LeaseID == "" && (x.Kind == KindRegularisationDue ||
 				(x.Kind == KindDiagnosticExpiring && !seen[x.Ref]))
 		})
