@@ -95,6 +95,11 @@ func (h Handler) UploadPhoto(w http.ResponseWriter, r *http.Request) {
 		}
 		raw, err := io.ReadAll(io.LimitReader(part, 4<<10))
 		if err != nil {
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				httpx.Error(w, r, invariant.New(document.TypeUploadTooLarge, ""))
+				return
+			}
 			problem.Write(w, r, problem.BadRequest, httpx.Lang(r), "champ illisible", nil)
 			return
 		}
