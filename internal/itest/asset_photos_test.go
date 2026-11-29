@@ -152,6 +152,16 @@ func TestAssetPhotos(t *testing.T) {
 		if len(gallery) != 1 || gallery[0].ID != second.ID {
 			t.Errorf("gallery after removal %+v", gallery)
 		}
+		// Removing the photo before the last leaves no gap (Graphify, #305).
+		var third, fourth assetPhotoView
+		postAssetPhoto(t, tok, "", apt.ID, "", exifJPEG(t)).json(t, &third)
+		postAssetPhoto(t, tok, "", apt.ID, "", exifJPEG(t)).json(t, &fourth)
+		call(t, "DELETE", "/asset-photos/"+third.ID, req{tok: tok})
+		gallery = nil
+		call(t, "GET", "/assets/"+apt.ID+"/photos", req{tok: tok}).json(t, &gallery)
+		if len(gallery) != 2 || gallery[1].ID != fourth.ID || gallery[0].Position != 0 || gallery[1].Position != 1 {
+			t.Errorf("gallery after removing a middle photo %+v", gallery)
+		}
 		if r := call(t, "GET", "/asset-photos/"+first.ID+"/content", req{tok: tok}); r.Status != 404 {
 			t.Errorf("a removed photo's link: %d", r.Status)
 		}

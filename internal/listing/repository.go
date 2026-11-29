@@ -132,9 +132,7 @@ func (Repository) Reorder(ctx context.Context, asset, id uuid.UUID, pos int, at 
 		Order("position, created_at, id").Pluck("id", &ids).Error; err != nil {
 		return 0, err
 	}
-	if pos > len(ids) {
-		pos = len(ids)
-	}
+	pos = min(max(pos, 0), len(ids))
 	order := append(append(append([]uuid.UUID{}, ids[:pos]...), id), ids[pos:]...)
 	for i, pid := range order {
 		if pid == id {
@@ -146,6 +144,28 @@ func (Repository) Reorder(ctx context.Context, asset, id uuid.UUID, pos int, at 
 		}
 	}
 	return pos, nil
+}
+
+// Compact renumbers an asset's gallery from 0 in its order, after a
+// removal, so it keeps no gap; a photo whose position changes is bumped a
+// version.
+func (Repository) Compact(ctx context.Context, asset uuid.UUID, at time.Time, by string) error {
+	t, err := db.Tx(ctx)
+	if err != nil {
+		return err
+	}
+	var ids []uuid.UUID
+	if err := t.Model(&photoRow{}).Where("asset_id = ? AND removed_at IS NULL", asset).
+		Order("position, created_at, id").Pluck("id", &ids).Error; err != nil {
+		return err
+	}
+	for i, id := range ids {
+		if err := t.Model(&photoRow{}).Where("id = ? AND position <> ?", id, i).
+			Updates(map[string]any{"position": i, "version": gorm.Expr("version + 1"), "updated_at": at, "updated_by": by}).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ClearCover drops the cover of an asset's other photos.

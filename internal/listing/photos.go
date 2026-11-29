@@ -245,8 +245,9 @@ func (s Service) UpdatePhoto(ctx context.Context, p *auth.Principal, requestID s
 	return out, err
 }
 
-// RemovePhoto takes a photo out of the gallery. Its archived file stays
-// under its retention; the removal is final.
+// RemovePhoto takes a photo out of the gallery and renumbers the others
+// without gap. Its archived file stays under its retention; the removal is
+// final.
 func (s Service) RemovePhoto(ctx context.Context, p *auth.Principal, requestID string, id uuid.UUID) error {
 	sc, err := scoped(p, requestID)
 	if err != nil {
@@ -265,6 +266,10 @@ func (s Service) RemovePhoto(ctx context.Context, p *auth.Principal, requestID s
 		next := cur
 		next.Cover, next.RemovedAt, next.UpdatedAt, next.UpdatedBy = false, &now, now, p.Sub
 		if err := s.Repo.UpdatePhoto(ctx, next, cur.Version); err != nil {
+			return err
+		}
+		// The gallery keeps a gapless order.
+		if err := s.Repo.Compact(ctx, cur.AssetID, now, p.Sub); err != nil {
 			return err
 		}
 		return audit.Record(ctx, "asset.photo.remove", audit.Entity{Type: "asset", ID: cur.AssetID.String()}, before,
