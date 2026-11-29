@@ -2499,3 +2499,49 @@ Readings taken, for the owner to confirm:
   for the cockpit;
 - **the restitution** starts from the amount received, never from the lease's amount: nothing
   received means nothing to return, the deductions then owed by the tenant.
+
+**Q-144 Reletting a vacant asset: photos, listing, steps — Open (owner's decisions 2026-11-29; #300).**
+The owner asked to put a vacant asset back on the market from Tenure, keeping the asset's photos
+and its listing (annonce). RENT-SPEC-023.
+
+Decided by the owner:
+1. Slice 1 first: the photos, the listing and the steps. Slice 2, the candidate files of
+   RENT-SPEC-009, comes right after.
+2. A listing's photos are chosen among the asset's own and those of its last exit inventory.
+3. The owner lets directly: a listing shows no agency fees, and Tenure models none.
+
+Provisional readings, to be checked on Légifrance before phase 2's gate. Each one is a value or
+wording in `legal_params` (`listing`), dated with its `source_url`, never a constant in Go:
+- **Energy (CCH L126-33, its décret and arrêté).** A listing shows the DPE's energy class and
+  greenhouse-gas class, and the estimate of annual energy costs with its reference year, from a
+  DPE valid on the issue date. A class at or below `listing.excessive_classes` carries the
+  wording « logement à consommation énergétique excessive ». A class the decency rule forbids
+  letting on the listing's available-from date refuses the issue (`listing/dpe-forbidden`). The
+  same calendar as the lease's DPE blocker applies (`dpe_class`), so the two cannot disagree.
+- **Rent and charges.** A listing shows the monthly rent excluding charges, the charges and their
+  mode (provision with yearly regularisation, or flat rate), and their sum, with the deposit and
+  whether the dwelling is furnished. This follows the arrêté of 10 January 2017, written for
+  professionals; Tenure applies it to a direct owner as good practice. Agency fees are left out:
+  the owner lets directly.
+- **Rent control.** For an asset in a rent-controlled zone, a listing shows the reference rent
+  and the increased reference rent per m² for its category, and the rent must not exceed the
+  ceiling, the rule the lease already applies (`rent_control.zone_ceiling`). A complément de
+  loyer is not modelled; a rent above the ceiling refuses the issue.
+- **Description.** A listing shows the habitable surface, the number of main rooms and the
+  commune, taken from the asset, never typed in again.
+
+Readings taken in this spec, the conservative way:
+- **Issuing.** A listing is issued only when every mention is present and consistent with the
+  asset. `dry_run` names each missing or inconsistent mention. Once issued it is immutable, and
+  a change makes a new draft that replaces it.
+- **Photos.** The photos keep the inventory pipeline's guarantees: scanned, metadata (GPS)
+  stripped, served through short-lived signed links. An exit-inventory photo used in a listing
+  is referenced, not copied, and stays under the inventory's retention.
+- **Retention.** A listing PDF is class `listing`, not financial. It is kept like a lease
+  document, its clock starting when the next lease ends (Q-68), and never shown to an
+  accountant.
+- **Steps.** The reletting steps show on a vacant asset, the one already offering « Créer un
+  bail ». They are ordered: diagnostics → layout → rent checked → a photo → listing ready → lease
+  to create. Each step is done when its fact is, and none is ticked by hand.
+- **Publishing.** Tenure does not publish to listing portals. The export is the listing's text
+  and its photos.
