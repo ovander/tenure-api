@@ -42,9 +42,9 @@ Fourteen screens cover phase 1; later phases add screens under the same hubs rat
 | S08 | Billing month | All fees of a period: computed vs issued, receipts, exceptions | Dry run, issue, cancel and reissue, send again | 1 |
 | S09 | Payments | Record and match payments to documents; unmatched list | Add payment, match, split | 1 |
 | S10 | Charges ledger | Charges by asset and exercise, category, recoverable flag, document | Add, import syndic statement, edit draft lines | 1 |
-| S11 | Reconciliation wizard | Steps: import → allocate → review balances → issue → new provision | Next, back, issue statement, apply provision | 1 |
+| S11 | Reconciliation wizard | Steps: import → allocate → review balances → issue → new provision; with no lease over the exercise there is nothing to issue, and the step says so (Q-141) | Next, back, issue statement, apply provision | 1 |
 | S12 | Tax year | Both regimes side by side, 2044 lines with drill-down to charges and payments, missing documents | Issue summary, download PDF and CSV | 1 |
-| S13 | Documents | Archive browser by asset, year, class; search by number | Download, export year or asset ZIP | 1 |
+| S13 | Documents | Archive browser by asset, year, class; search by number; a partial receipt reads « Reçu partiel », never « Quittance », and a period reads in words (« novembre 2026 »), never as its key (Q-141) | Download, export year or asset ZIP | 1 |
 | S14 | Settings | Profile, templates and versions, legal parameters (read, admin edit), grants to co-owner or accountant | Save, invite grantee | 1 |
 | S15 | Candidate file and inventories | Under lease hub (RENT-SPEC-009) | — | 2 |
 | S16 | Obligations calendar | Portfolio timeline and 90-day list (RENT-SPEC-012) | — | 2 |

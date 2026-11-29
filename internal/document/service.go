@@ -226,6 +226,9 @@ type View struct {
 	SHA256          string     `json:"sha256"`
 	SizeBytes       int64      `json:"size_bytes"`
 	TemplateVersion string     `json:"template_version"`
+	// Partial marks a receipt issued for a part of a rent call (reçu
+	// partiel), never a quittance: both are class receipt, numbered QL (Q-141).
+	Partial bool `json:"partial,omitempty"`
 	// Number is a generated document's number (AL-…, EE-…, RD-…), read from
 	// its archive key; empty for an upload.
 	Number   string     `json:"number,omitempty"`
@@ -301,11 +304,24 @@ func (s Service) List(ctx context.Context, p *auth.Principal, requestID string, 
 	var total int
 	err = s.DB.InScope(ctx, sc, func(ctx context.Context) error {
 		rows, n, err := s.Repo.List(ctx, f, offset, limit)
+		if err != nil {
+			return err
+		}
+		ids := make([]uuid.UUID, 0, len(rows))
 		for _, r := range rows {
-			out = append(out, view(r))
+			ids = append(ids, r.ID)
+		}
+		partial, err := s.Repo.PartialReceipts(ctx, ids)
+		if err != nil {
+			return err
+		}
+		for _, r := range rows {
+			v := view(r)
+			v.Partial = partial[r.ID]
+			out = append(out, v)
 		}
 		total = n
-		return err
+		return nil
 	})
 	return out, total, err
 }
@@ -325,7 +341,12 @@ func (s Service) Get(ctx context.Context, p *auth.Principal, requestID string, i
 		if p.Active.Role == auth.RoleAccountant && !Financial(Class(d.Class)) {
 			return invariant.ErrNotFound
 		}
+		partial, err := s.Repo.PartialReceipts(ctx, []uuid.UUID{d.ID})
+		if err != nil {
+			return err
+		}
 		out = view(d)
+		out.Partial = partial[d.ID]
 		return nil
 	})
 	return out, err
