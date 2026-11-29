@@ -156,6 +156,25 @@ func TestScenario(t *testing.T) {
 		audited(t, seen, "POST /leases/{id}/transitions", 200, func() resp {
 			return call(t, "POST", "/leases/"+lse.ID+"/transitions", req{tok: tokA, body: map[string]any{"action": "activate"}})
 		})
+		// The deposit's receipt, a dated fact of the deposit only (Q-143).
+		if r := call(t, "PUT", "/guarantees/"+guar.ID, req{tok: tokA, ifMatch: `W/"2"`, body: map[string]any{"kind": "deposit", "amount_cents": 86000,
+			"status": "held", "received_on": "2999-01-01", "received_method": "transfer"}}); r.Status != 422 {
+			t.Errorf("a deposit received in the future: %d %s", r.Status, r.Body)
+		}
+		if r := call(t, "POST", "/leases/"+lse.ID+"/guarantees", req{tok: tokA, body: map[string]any{"kind": "surety", "received_on": "2025-01-01",
+			"guarantor": map[string]any{"name": "Caution", "address": "1 rue C"}}}); r.Status != 422 {
+			t.Errorf("a surety received: %d %s", r.Status, r.Body)
+		}
+		var got struct {
+			ReceivedOn     string `json:"received_on"`
+			ReceivedMethod string `json:"received_method"`
+			ReceivedLegacy bool   `json:"received_legacy"`
+		}
+		call(t, "PUT", "/guarantees/"+guar.ID, req{tok: tokA, ifMatch: `W/"2"`, body: map[string]any{"kind": "deposit", "amount_cents": 86000,
+			"status": "held", "received_on": today().String(), "received_method": "cheque"}}).json(t, &got)
+		if got.ReceivedOn != today().String() || got.ReceivedMethod != "cheque" || got.ReceivedLegacy {
+			t.Errorf("the deposit received %+v", got)
+		}
 		audited(t, seen, "PUT /leases/{id}", 409, func() resp {
 			return call(t, "PUT", "/leases/"+lse.ID, req{tok: tokA, ifMatch: `W/"3"`, body: leaseBody(apt.ID, box.ID)})
 		})
@@ -176,7 +195,9 @@ func TestScenario(t *testing.T) {
 		if r := call(t, "POST", "/leases/"+lse.ID+"/transitions", req{tok: tokA, body: map[string]any{"action": "close"}}); r.problemType(t) != "lease/deposit-not-settled" {
 			t.Errorf("close with a held deposit: %d %s", r.Status, r.Body)
 		}
-		call(t, "PUT", "/guarantees/"+guar.ID, req{tok: tokA, ifMatch: `W/"2"`, body: map[string]any{"kind": "deposit", "amount_cents": 86000, "status": "settled"}})
+		// Version 3 since the receipt above; the receipt stays when it is settled.
+		call(t, "PUT", "/guarantees/"+guar.ID, req{tok: tokA, ifMatch: `W/"3"`, body: map[string]any{"kind": "deposit", "amount_cents": 86000, "status": "settled",
+			"received_on": today().String(), "received_method": "cheque"}})
 		audited(t, seen, "POST /leases/{id}/transitions", 200, func() resp {
 			return call(t, "POST", "/leases/"+lse.ID+"/transitions", req{tok: tokA, body: map[string]any{"action": "close"}})
 		})

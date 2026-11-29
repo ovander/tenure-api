@@ -69,11 +69,17 @@ type guaranteeRow struct {
 	ValidTo     *time.Time      `gorm:"column:valid_to"`
 	Status      string          `gorm:"column:status"`
 	DocumentID  *uuid.UUID      `gorm:"column:document_id"`
-	Version     int             `gorm:"column:version"`
-	CreatedAt   time.Time       `gorm:"column:created_at"`
-	CreatedBy   string          `gorm:"column:created_by"`
-	UpdatedAt   time.Time       `gorm:"column:updated_at"`
-	UpdatedBy   string          `gorm:"column:updated_by"`
+	// ReceivedOn and ReceivedMethod record when and how a deposit was
+	// received (Q-143); ReceivedLegacy marks a deposit recorded before them,
+	// read as received on coalesce(valid_from, start_on) once the lease runs.
+	ReceivedOn     *time.Time `gorm:"column:received_on"`
+	ReceivedMethod *string    `gorm:"column:received_method"`
+	ReceivedLegacy bool       `gorm:"column:received_legacy"`
+	Version        int        `gorm:"column:version"`
+	CreatedAt      time.Time  `gorm:"column:created_at"`
+	CreatedBy      string     `gorm:"column:created_by"`
+	UpdatedAt      time.Time  `gorm:"column:updated_at"`
+	UpdatedBy      string     `gorm:"column:updated_by"`
 }
 
 func (guaranteeRow) TableName() string { return "guarantees" }
@@ -328,6 +334,7 @@ func (Repository) UpdateGuarantee(ctx context.Context, g guaranteeRow, version i
 	res := t.Model(&guaranteeRow{}).Where("id = ? AND version = ?", g.ID, version).Updates(map[string]any{
 		"kind": g.Kind, "guarantor": g.Guarantor, "amount_cents": g.AmountCents, "valid_from": g.ValidFrom,
 		"valid_to": g.ValidTo, "status": g.Status, "document_id": g.DocumentID,
+		"received_on": g.ReceivedOn, "received_method": g.ReceivedMethod, "received_legacy": g.ReceivedLegacy,
 		"version": version + 1, "updated_at": g.UpdatedAt, "updated_by": g.UpdatedBy,
 	})
 	if res.Error != nil {

@@ -110,6 +110,10 @@ type GuaranteeInput struct {
 	ValidFrom   *period.Date    `json:"valid_from" swaggertype:"string" format:"date"`
 	ValidTo     *period.Date    `json:"valid_to" swaggertype:"string" format:"date"`
 	Status      GuaranteeStatus `json:"status" enums:"held,valid,expired,settled"`
+	// ReceivedOn and ReceivedMethod are when and how a deposit was received,
+	// a dated fact the journal books (Q-143); a deposit only.
+	ReceivedOn     *period.Date `json:"received_on,omitempty" swaggertype:"string" format:"date"`
+	ReceivedMethod *string      `json:"received_method,omitempty" enums:"transfer,direct_debit,cheque,cash,card,caf,other"`
 }
 
 // GuaranteeView is a guarantee as the API returns it; an accountant does not
@@ -119,9 +123,12 @@ type GuaranteeView struct {
 	LeaseID uuid.UUID `json:"lease_id"`
 	GuaranteeInput
 	DocumentID *uuid.UUID `json:"document_id"`
-	Version    int        `json:"version"`
-	CreatedAt  time.Time  `json:"created_at"`
-	UpdatedAt  time.Time  `json:"updated_at"`
+	// ReceivedLegacy marks a deposit recorded before its receipt was dated:
+	// read as received on its start (Q-143) until received_on is set.
+	ReceivedLegacy bool      `json:"received_legacy,omitempty"`
+	Version        int       `json:"version"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
 }
 
 // Service implements the lease use cases.
@@ -606,6 +613,11 @@ func guaranteeView(g guaranteeRow, role auth.Role) GuaranteeView {
 		d := period.FromTime(*g.ValidTo)
 		v.ValidTo = &d
 	}
+	if g.ReceivedOn != nil {
+		d := period.FromTime(*g.ReceivedOn)
+		v.ReceivedOn = &d
+	}
+	v.ReceivedMethod, v.ReceivedLegacy = g.ReceivedMethod, g.ReceivedLegacy
 	if role == auth.RoleAccountant {
 		v.Guarantor = json.RawMessage("{}")
 	}
@@ -629,6 +641,15 @@ func validateGuarantee(in *GuaranteeInput) invariant.Fields {
 	}
 	if in.AmountCents < 0 {
 		f.Add("amount_cents", "Le montant ne peut pas être négatif.")
+	}
+	if in.Kind != GuaranteeDeposit && (in.ReceivedOn != nil || in.ReceivedMethod != nil) {
+		f.Add("received_on", "Seul un dépôt de garantie s’encaisse.")
+	}
+	if in.ReceivedMethod != nil && in.ReceivedOn == nil {
+		f.Add("received_on", "Indiquez la date d’encaissement du dépôt.")
+	}
+	if in.ReceivedMethod != nil && !receivedMethods[*in.ReceivedMethod] {
+		f.Add("received_method", "Mode attendu : transfer, direct_debit, cheque, cash, card, caf ou other.")
 	}
 	if len(in.Guarantor) == 0 {
 		in.Guarantor = json.RawMessage("{}")
@@ -673,6 +694,14 @@ func (s Service) checkGuarantee(ctx context.Context, sc db.Scope, leaseID uuid.U
 	return nil
 }
 
+// receivedMethods are the ways a deposit is received: the payment methods.
+var receivedMethods = map[string]bool{"transfer": true, "direct_debit": true, "cheque": true, "cash": true, "card": true, "caf": true, "other": true}
+
+// receivedInFuture says a deposit is dated after today (Europe/Paris).
+func receivedInFuture(in GuaranteeInput, now time.Time) bool {
+	return in.ReceivedOn != nil && in.ReceivedOn.After(period.FromTime(now.In(parisTZ())))
+}
+
 func guaranteeRowFrom(in GuaranteeInput) guaranteeRow {
 	g := guaranteeRow{Kind: string(in.Kind), Guarantor: in.Guarantor, AmountCents: in.AmountCents, Status: string(in.Status)}
 	if in.ValidFrom != nil {
@@ -683,6 +712,11 @@ func guaranteeRowFrom(in GuaranteeInput) guaranteeRow {
 		t := in.ValidTo.Time()
 		g.ValidTo = &t
 	}
+	if in.ReceivedOn != nil {
+		t := in.ReceivedOn.Time()
+		g.ReceivedOn = &t
+	}
+	g.ReceivedMethod = in.ReceivedMethod
 	return g
 }
 
@@ -723,6 +757,9 @@ func (s Service) CreateGuarantee(ctx context.Context, p *auth.Principal, request
 		}
 		if State(l.lease.State) == StateClosed {
 			return invariant.New(TypeGuaranteeClosed, leaseID.String())
+		}
+		if receivedInFuture(in, s.now()) {
+			return invariant.Fields{{Field: "received_on", Message: "Un dépôt ne s’encaisse pas à une date future."}}
 		}
 		g := guaranteeRowFrom(in)
 		if err := s.checkGuarantee(ctx, sc, leaseID, nil, g, in.Kind == GuaranteeDeposit); err != nil {
@@ -766,7 +803,12 @@ func (s Service) UpdateGuarantee(ctx context.Context, p *auth.Principal, request
 			return invariant.New(TypeGuaranteeClosed, cur.LeaseID.String())
 		}
 		before := guaranteeView(cur, auth.RoleOwner)
+		if receivedInFuture(in, s.now()) {
+			return invariant.Fields{{Field: "received_on", Message: "Un dépôt ne s’encaisse pas à une date future."}}
+		}
 		g := guaranteeRowFrom(in)
+		// A legacy deposit keeps its reading until its receipt is dated.
+		g.ReceivedLegacy = cur.ReceivedLegacy && g.ReceivedOn == nil && g.Kind == string(GuaranteeDeposit)
 		// A deposit already held is checked again only when it grows: a rent
 		// change never changes it (RENT-SPEC-008).
 		grows := in.Kind == GuaranteeDeposit && (cur.Kind != string(GuaranteeDeposit) || in.AmountCents > cur.AmountCents)

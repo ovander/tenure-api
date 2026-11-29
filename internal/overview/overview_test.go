@@ -393,3 +393,29 @@ func TestBlockedDraftNamesItsDiagnostic(t *testing.T) {
 		}
 	}
 }
+
+// TestDepositNotReceived: a running lease's deposit not fully received is a
+// to-do since its start, with what is still to receive (Q-143).
+func TestDepositNotReceived(t *testing.T) {
+	f := base(t)
+	f.DepositsDue = []Dated{{LeaseID: "L1", AssetID: "A1", On: d("2026-10-01"), AmountCents: 70000}}
+	var got []Anomaly
+	for _, a := range Anomalies(f) {
+		if a.Kind == KindDepositNotReceived {
+			got = append(got, a)
+		}
+	}
+	if len(got) != 1 || got[0].Severity != SeverityToAct || got[0].AmountCents != 70000 || got[0].Since.String() != "2026-10-01" || got[0].LeaseID != "L1" {
+		t.Fatalf("deposit_not_received: %+v", got)
+	}
+	// It is the lease's: its next steps show it.
+	l := NextLease{ID: "L1", AssetID: "A1", State: "active"}
+	v := Next(NextFacts{Today: f.Today, Lease: &l, Anomalies: Anomalies(f)})
+	found := false
+	for _, a := range v.Actions {
+		found = found || a.Kind == KindDepositNotReceived
+	}
+	if !found {
+		t.Errorf("the lease's next steps leave it out: %+v", v.Actions)
+	}
+}

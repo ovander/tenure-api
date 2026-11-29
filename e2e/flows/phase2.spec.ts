@@ -67,6 +67,23 @@ async function assessAll(page: Page, exit: boolean): Promise<void> {
   await expect(page.getByTestId('not-saved')).toHaveCount(0)
 }
 
+// receiveDeposit records the deposit received today by transfer (Q-143),
+// through the API with the browser's own session and CSRF token, until the
+// pinned web bundle has its « Encaisser le dépôt » action.
+async function receiveDeposit(page: Page, leaseUrl: string): Promise<void> {
+  const lease = leaseUrl.split('/').at(-1)
+  const { csrf } = (await (await page.request.get('/bff/session')).json()) as { csrf: string }
+  const gs = (await (await page.request.get(`/api/v1/leases/${lease}/guarantees`)).json()) as { id: string; kind: string; amount_cents: number; status: string; version: number }[]
+  const g = gs.find((x) => x.kind === 'deposit')
+  expect(g).toBeTruthy()
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date())
+  const r = await page.request.put(`/api/v1/guarantees/${g!.id}`, {
+    headers: { 'X-CSRF-Token': csrf, 'If-Match': `W/"${g!.version}"` },
+    data: { kind: 'deposit', amount_cents: g!.amount_cents, status: g!.status, received_on: today, received_method: 'transfer' },
+  })
+  expect(r.status(), await r.text()).toBe(200)
+}
+
 test('the inventory lifecycle: layout, a lease, the entry captured, signed and issued, the lease activated', async ({ page }) => {
   const violations = await watchCSP(page)
   await profile(page)
@@ -121,6 +138,7 @@ test('the inventory lifecycle: layout, a lease, the entry captured, signed and i
   await page.getByTestId('add-guarantee').click()
   await page.getByTestId('save-guarantee').click()
   await expect(page.getByTestId('guarantees')).toContainText('Dépôt de garantie')
+  await receiveDeposit(page, leaseUrl)
   await page.getByTestId('generate').click()
   await confirm(page)
   await page.getByTestId('tab-contract').click()

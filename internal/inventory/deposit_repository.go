@@ -93,6 +93,10 @@ type depositLease struct {
 	RentCents    int64      `gorm:"column:rent_cents"`
 	GridID       *uuid.UUID `gorm:"column:vetuste_grid_id"`
 	Collective   bool       `gorm:"column:collective"`
+	// ReceivedCents is what was received of the deposit, its deposit
+	// guarantees received (Q-143); ReceivedOn the first day one was.
+	ReceivedCents int64      `gorm:"column:received_cents"`
+	ReceivedOn    *time.Time `gorm:"column:received_on"`
 }
 
 // DepositLease returns a lease's deposit facts; false when it is not in the
@@ -103,8 +107,16 @@ func (Repository) DepositLease(ctx context.Context, id uuid.UUID) (depositLease,
 		return depositLease{}, false, err
 	}
 	var rows []depositLease
+	// A deposit guarantee is received on its received_on, or, recorded before
+	// that date existed (legacy), on its valid_from or the lease's start once
+	// the lease runs: the journal's reading (ledger.Repository.Deposits).
 	err = t.Table("leases l").Select(`l.id, l.state, l.start_on, l.deposit_cents, l.rent_cents, l.vetuste_grid_id,
-		EXISTS (SELECT 1 FROM lease_assets la JOIN assets a ON a.id = la.asset_id WHERE la.lease_id = l.id AND a.collective_building) AS collective`).
+		EXISTS (SELECT 1 FROM lease_assets la JOIN assets a ON a.id = la.asset_id WHERE la.lease_id = l.id AND a.collective_building) AS collective,
+		coalesce(r.cents, 0) AS received_cents, r.first_on AS received_on`).
+		Joins(`LEFT JOIN LATERAL (SELECT sum(g.amount_cents) AS cents, min(d.on_day) AS first_on
+			FROM guarantees g CROSS JOIN LATERAL (SELECT CASE WHEN g.received_on IS NOT NULL THEN g.received_on
+				WHEN g.received_legacy AND l.state <> 'draft' THEN coalesce(g.valid_from, l.start_on) END AS on_day) d
+			WHERE g.lease_id = l.id AND g.kind = 'deposit' AND g.amount_cents > 0 AND d.on_day IS NOT NULL) r ON true`).
 		Where("l.id = ?", id).Limit(1).Find(&rows).Error
 	if err != nil || len(rows) == 0 {
 		return depositLease{}, false, err

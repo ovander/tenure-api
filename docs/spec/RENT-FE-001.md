@@ -38,7 +38,7 @@ Fourteen screens cover phase 1; later phases add screens under the same hubs rat
 | S04 | Asset form | Create or edit an asset, attach a box to a dwelling, ownership shares | Save | 1 |
 | S05 | Lease hub | Overview, contract, guarantees, billing, inventories, audit tabs; state and blockers | Transition (activate, notice, end, close) | 1 |
 | S06 | Lease form | Draft a lease: assets, tenants, amounts, IRL reference, clauses | Save draft, generate contract | 1 |
-| S07 | Guarantees | Deposit, surety, Visale, insurance per lease with status and documents | Add, generate document, settle deposit | 1 |
+| S07 | Guarantees | Deposit, surety, Visale, insurance per lease with status and documents; the deposit shows what the lease sets and what was received, « versé le … » only once its receipt is recorded (Q-143) | Add, « Encaisser le dépôt » (date and method), generate document, settle deposit | 1 |
 | S08 | Billing month | All fees of a period: computed vs issued, receipts, exceptions | Dry run, issue, cancel and reissue, send again | 1 |
 | S09 | Payments | Record and match payments to documents; unmatched list | Add payment, match, split | 1 |
 | S10 | Charges ledger | Charges by asset and exercise, category, recoverable flag, document | Add, import syndic statement, edit draft lines | 1 |
@@ -105,6 +105,7 @@ detects them; the app shows them as given.
 | `inventory_missing` | to act | an active lease without an issued entry inventory |
 | `diagnostic_expiring` | to watch | a diagnostic of a let asset expires (its `expires_on`) within `overview.expiring_days`, or has expired |
 | `deposit_deadline` | to watch | a deposit to return by its legal date, from the calendar |
+| `deposit_not_received` | to act | a running lease whose deposit is not fully received, since its start (the amount still to receive) → its guarantees (Q-143) |
 | `lease_blocked` | to act | a draft lease starting within `overview.setup`'s `draft_start_days` (or already past its start) that the blockers stop before its contract or its activation (`ref`: the first blocker's type; §4c) |
 | `payment_unmatched` | to act | a payment with an amount not applied to any rent call (`amount_cents`: what is left; §4c) |
 | `lease_warning` | to watch | a warning of a running lease (`GET /leases/{id}/blockers`), unless another anomaly already says it (`ref`: its type; §4c) |
@@ -246,6 +247,7 @@ The app is a Vue 3 + TypeScript 6 single-page PWA built with Vite 8 in its own r
 | 2026-11-01 | 1.0 | FE-OD-01 to 03 decided (tabs, inline pdf.js viewer, tablet-only in phase 1); baseline for the phase 1 implementation plan |
 | 2026-11-01 | 1.1 | Login through tenure's Backend-for-Frontend: no OIDC client or token in the app, session cookie and CSRF token |
 | 2026-11-05 | 1.2 | Phase 2 CSP: `img-src` adds `blob:` and the bucket host for inventory photos (RENT-INV-001, INV-OD-12) |
+| 2026-11-29 | 1.8 | The deposit's receipt (Q-143): S07 « Encaisser le dépôt », the deposit received shown apart from the lease's amount, cockpit `deposit_not_received` |
 | 2026-11-28 | 1.6 | §4c after the browser test (Q-140): the checklist is the first set-up only; a draft's next steps always end with its activation; a diagnostic blocker names its diagnostic |
 | 2026-11-28 | 1.5 | §4c as built (tenure-web v0.34.0, Q-W46): « Masquer » hides the checklist for the tab's session, « Revoir la mise en route » is on S01 |
 | 2026-11-28 | 1.4 | Getting started on S01 and the « next step » card of the asset and lease hubs (§4c), served by `GET /overview/setup` and `GET /overview/next`; the cockpit adds `lease_blocked`, `payment_unmatched` and `lease_warning`, which the old to-dos listed (Q-140) |

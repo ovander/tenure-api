@@ -2456,3 +2456,24 @@ warning on a running lease, a payment not applied. RENT-FE-001 §4c specifies th
     to create while no running lease covers it, and its layout while a draft lease of it has
     none.
 
+**Q-143 The deposit's receipt — Decided (owner, 2026-11-29; #296).** The 1.0 gate rehearsal
+found « Dépôt de garantie versé » with no payment recorded: the screen showed the lease's
+`deposit_cents`, and the journal booked « Dépôt de garantie reçu » on the lease's start for any
+deposit guarantee of a running lease, a bank movement nothing attested. Decided:
+- the receipt is a dated fact on the deposit guarantee: `received_on` (never in the future) and
+  `received_method` (a payment method), refused on any other guarantee;
+- the journal books a deposit on its `received_on` only;
+- `GET /leases/{id}/deposit` returns `received_cents` (the deposit guarantees received) and
+  `received_on` (the first) beside the lease's `deposit_cents`; the restitution statement
+  starts from what was received;
+- not an activation blocker: the cockpit lists `deposit_not_received`, to act, while a running
+  lease's `deposit_cents` exceeds what was received.
+
+Readings taken, for the owner to confirm:
+- **existing deposits** keep the reading the journal had, so no entry moves: migration 000044
+  marks every existing guarantee `received_legacy` (a column default, since `tenure_migrate`
+  sees no owner's rows, as in 000011), read as received on `coalesce(valid_from, start_on)` once
+  its lease runs; recording `received_on` clears it. A legacy deposit also counts as received
+  for the cockpit;
+- **the restitution** starts from the amount received, never from the lease's amount: nothing
+  received means nothing to return, the deductions then owed by the tenant.

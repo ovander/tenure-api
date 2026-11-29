@@ -6,6 +6,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/ovander/tenure-api/internal/ledger"
 )
 
 const (
@@ -31,8 +35,11 @@ type statementView struct {
 }
 
 type depositView struct {
-	Next    string `json:"next"`
-	Flagged []struct {
+	Next          string  `json:"next"`
+	DepositCents  int64   `json:"deposit_cents"`
+	ReceivedCents int64   `json:"received_cents"`
+	ReceivedOn    *string `json:"received_on"`
+	Flagged       []struct {
 		ExitItemID string `json:"exit_item_id"`
 		Category   string `json:"category"`
 		Result     string `json:"result"`
@@ -134,6 +141,74 @@ func TestDepositSettlement(t *testing.T) {
 	call(t, "GET", dpath, req{tok: tok}).json(t, &dv)
 	if dv.Next != "wait_exit" || !dv.CollectiveBuilding {
 		t.Fatalf("before the exit %+v", dv)
+	}
+	// Nothing received yet: the lease sets the deposit, none is received (Q-143).
+	if dv.DepositCents != 140000 || dv.ReceivedCents != 0 || dv.ReceivedOn != nil {
+		t.Errorf("before the receipt %+v", dv)
+	}
+	deposits := func() (n int, cents int64, on string) {
+		t.Helper()
+		var j ledger.View
+		if r := call(t, "GET", "/ledger?year=2025", req{tok: tok}); r.Status != 200 {
+			t.Fatalf("ledger: %d %s", r.Status, r.Body)
+		} else {
+			r.json(t, &j)
+		}
+		for _, e := range j.Entries {
+			if e.Kind == "deposit" {
+				n++
+				on = e.Date.String()
+				for _, x := range e.Lines {
+					cents += int64(x.DebitCents)
+				}
+			}
+		}
+		return n, cents, on
+	}
+	// The lease stays a draft in this scenario: the cockpit and a legacy
+	// deposit read a running lease, so it runs for those reads only.
+	if superCount(t, "SELECT count(*) FROM leases WHERE id = $1 AND state = 'draft'", lease) != 1 {
+		t.Fatal("the scenario's lease is expected to be a draft")
+	}
+	running := func(read func()) {
+		t.Helper()
+		superExec(t, `UPDATE leases SET state = 'active' WHERE id = $1`, lease)
+		defer superExec(t, `UPDATE leases SET state = 'draft' WHERE id = $1`, lease)
+		read()
+	}
+	notReceived := func() (due bool, left int64) {
+		t.Helper()
+		running(func() {
+			var v overviewView
+			call(t, "GET", "/overview/month", req{tok: tok}).json(t, &v)
+			for _, a := range v.Anomalies {
+				if a.Kind == "deposit_not_received" && a.LeaseID == lease {
+					due, left = true, a.AmountCents
+				}
+			}
+		})
+		return due, left
+	}
+	if n, _, _ := deposits(); n != 0 {
+		t.Errorf("a deposit not received is in the journal: %d", n)
+	}
+	if due, left := notReceived(); !due || left != 140000 {
+		t.Errorf("the cockpit does not list the deposit to receive: %v %d", due, left)
+	}
+	// The deposit, received by transfer on the lease's start (above the
+	// unfurnished cap the API checks, hence written directly, like deposit_cents).
+	superExec(t, `INSERT INTO guarantees (id, owner_id, lease_id, kind, amount_cents, status, received_on, received_method, version,
+		created_at, created_by, updated_at, updated_by) VALUES ($1, $2, $3, 'deposit', 140000, 'held', '2025-01-01', 'transfer', 1, now(), 'itest', now(), 'itest')`,
+		uuid.Must(uuid.NewV7()), owner.ID, lease)
+	call(t, "GET", dpath, req{tok: tok}).json(t, &dv)
+	if dv.ReceivedCents != 140000 || dv.ReceivedOn == nil || *dv.ReceivedOn != "2025-01-01" {
+		t.Fatalf("after the receipt %+v", dv)
+	}
+	if n, cents, on := deposits(); n != 1 || cents != 140000 || on != "2025-01-01" {
+		t.Errorf("the deposit in the journal: %d %d %s", n, cents, on)
+	}
+	if due, _ := notReceived(); due {
+		t.Error("the cockpit still lists a deposit received")
 	}
 	_, first, same := issuedExit(t, tok, "Bailleur Dépôt", lease, entry)
 	call(t, "GET", dpath, req{tok: tok}).json(t, &dv)
@@ -268,6 +343,21 @@ func TestDepositSettlement(t *testing.T) {
 	call(t, "GET", dpath, req{tok: tok}).json(t, &dv)
 	if dv.Next != "done" || len(dv.Statements) != 2 || dv.Preview != nil {
 		t.Errorf("after the release %+v", dv)
+	}
+
+	// A deposit recorded before its receipt was dated (migration 000044)
+	// keeps the day the journal booked it on: the lease's start.
+	superExec(t, `INSERT INTO guarantees (id, owner_id, lease_id, kind, amount_cents, status, received_legacy, version,
+		created_at, created_by, updated_at, updated_by) VALUES ($1, $2, $3, 'deposit', 1000, 'held', true, 1, now(), 'itest', now(), 'itest')`,
+		uuid.Must(uuid.NewV7()), owner.ID, lease)
+	running(func() {
+		if n, cents, _ := deposits(); n != 2 || cents != 141000 {
+			t.Errorf("a legacy deposit in the journal: %d %d", n, cents)
+		}
+	})
+	// A draft's legacy deposit is not booked: the journal's reading so far.
+	if n, cents, _ := deposits(); n != 1 || cents != 140000 {
+		t.Errorf("a draft's legacy deposit in the journal: %d %d", n, cents)
 	}
 
 	t.Run("roles", func(t *testing.T) {

@@ -69,7 +69,7 @@ type NextFacts struct {
 // the exit, the deposit, the closing, a lease to create, a diagnostic, the
 // layout). Days counts from Since to today, as for an anomaly.
 type Action struct {
-	Kind       string `json:"kind" enums:"blocker,contract_generate,contract_upload,activate,exit_inventory,deposit_settle,close,lease_create,diagnostic_missing,layout,rent_call_missing,payment_overdue,receipt_missing,irl_revision_due,regularisation_due,inventory_missing,diagnostic_expiring,deposit_deadline,lease_blocked,payment_unmatched,lease_warning"`
+	Kind       string `json:"kind" enums:"blocker,contract_generate,contract_upload,activate,exit_inventory,deposit_settle,close,lease_create,diagnostic_missing,layout,rent_call_missing,payment_overdue,receipt_missing,irl_revision_due,regularisation_due,inventory_missing,diagnostic_expiring,deposit_deadline,lease_blocked,payment_unmatched,lease_warning,deposit_not_received"`
 	Severity   string `json:"severity" enums:"blocking,to_act,to_watch"`
 	LeaseID    string `json:"lease_id,omitempty"`
 	AssetID    string `json:"asset_id,omitempty"`

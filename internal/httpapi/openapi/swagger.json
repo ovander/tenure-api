@@ -17502,6 +17502,7 @@
                     }
                 },
                 "deposit_cents": {
+                    "description": "DepositCents is the deposit the lease sets; ReceivedCents what was\nreceived of it, on ReceivedOn (Q-143). The statement starts from what\nwas received.",
                     "type": "integer"
                 },
                 "exit_inventory_id": {
@@ -17536,6 +17537,13 @@
                 },
                 "preview": {
                     "$ref": "#/definitions/inventory.Statement"
+                },
+                "received_cents": {
+                    "type": "integer"
+                },
+                "received_on": {
+                    "type": "string",
+                    "format": "date"
                 },
                 "rent_cents": {
                     "type": "integer"
@@ -18916,6 +18924,23 @@
                         }
                     ]
                 },
+                "received_method": {
+                    "type": "string",
+                    "enum": [
+                        "transfer",
+                        "direct_debit",
+                        "cheque",
+                        "cash",
+                        "card",
+                        "caf",
+                        "other"
+                    ]
+                },
+                "received_on": {
+                    "description": "ReceivedOn and ReceivedMethod are when and how a deposit was received,\na dated fact the journal books (Q-143); a deposit only.",
+                    "type": "string",
+                    "format": "date"
+                },
                 "status": {
                     "enum": [
                         "held",
@@ -19002,6 +19027,27 @@
                 },
                 "lease_id": {
                     "type": "string"
+                },
+                "received_legacy": {
+                    "description": "ReceivedLegacy marks a deposit recorded before its receipt was dated:\nread as received on its start (Q-143) until received_on is set.",
+                    "type": "boolean"
+                },
+                "received_method": {
+                    "type": "string",
+                    "enum": [
+                        "transfer",
+                        "direct_debit",
+                        "cheque",
+                        "cash",
+                        "card",
+                        "caf",
+                        "other"
+                    ]
+                },
+                "received_on": {
+                    "description": "ReceivedOn and ReceivedMethod are when and how a deposit was received,\na dated fact the journal books (Q-143); a deposit only.",
+                    "type": "string",
+                    "format": "date"
                 },
                 "status": {
                     "enum": [
@@ -20896,7 +20942,8 @@
                         "deposit_deadline",
                         "lease_blocked",
                         "payment_unmatched",
-                        "lease_warning"
+                        "lease_warning",
+                        "deposit_not_received"
                     ]
                 },
                 "lease_id": {
@@ -20961,7 +21008,8 @@
                         "deposit_deadline",
                         "lease_blocked",
                         "payment_unmatched",
-                        "lease_warning"
+                        "lease_warning",
+                        "deposit_not_received"
                     ]
                 },
                 "lease_id": {

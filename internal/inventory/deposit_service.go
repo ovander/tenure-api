@@ -558,8 +558,13 @@ type Statement struct {
 // flagged items, the deductions, a preview of the next statement when one
 // can be issued, and the statements issued.
 type DepositView struct {
-	LeaseID            uuid.UUID       `json:"lease_id"`
+	LeaseID uuid.UUID `json:"lease_id"`
+	// DepositCents is the deposit the lease sets; ReceivedCents what was
+	// received of it, on ReceivedOn (Q-143). The statement starts from what
+	// was received.
 	DepositCents       money.Cents     `json:"deposit_cents"`
+	ReceivedCents      money.Cents     `json:"received_cents"`
+	ReceivedOn         *period.Date    `json:"received_on,omitempty" swaggertype:"string" format:"date"`
 	RentCents          money.Cents     `json:"rent_cents"`
 	CollectiveBuilding bool            `json:"collective_building"`
 	Grid               *GridView       `json:"grid,omitempty"`
@@ -592,9 +597,14 @@ func (s Service) depositView(ctx context.Context, sc db.Scope, leaseID uuid.UUID
 	if err != nil {
 		return DepositView{}, err
 	}
-	v := DepositView{LeaseID: leaseID, DepositCents: money.Cents(df.lease.DepositCents), RentCents: money.Cents(df.lease.RentCents),
+	v := DepositView{LeaseID: leaseID, DepositCents: money.Cents(df.lease.DepositCents), ReceivedCents: money.Cents(df.lease.ReceivedCents),
+		RentCents:          money.Cents(df.lease.RentCents),
 		CollectiveBuilding: df.lease.Collective, Grid: df.grid, Flagged: []ItemResult{}, MissingKeys: []KeyResult{},
 		Deductions: []DeductionView{}, Statements: []Statement{}}
+	if df.lease.ReceivedOn != nil {
+		d := period.FromTime(*df.lease.ReceivedOn)
+		v.ReceivedOn = &d
+	}
 	if df.exit != nil {
 		v.ExitInventoryID = &df.exit.head.ID
 	}
@@ -666,7 +676,7 @@ func (s Service) statement(ctx context.Context, df depositFacts, in SettleInput)
 	}
 	today := s.today()
 	newAddress := strings.TrimSpace(df.exit.head.TenantNewAddress) != ""
-	st := Statement{SettledOn: today, KeysReturnedOn: &keys, DepositCents: money.Cents(df.lease.DepositCents), Lines: []StatementLine{},
+	st := Statement{SettledOn: today, KeysReturnedOn: &keys, DepositCents: money.Cents(df.lease.ReceivedCents), Lines: []StatementLine{},
 		NewAddressGiven: newAddress, RegularisationOf: in.RegularisationDocumentID}
 	if in.RegularisationCents < 0 {
 		return Statement{}, invariant.Fields{{Field: "regularisation_cents", Message: "La régularisation ne peut pas être négative."}}

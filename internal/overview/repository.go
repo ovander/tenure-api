@@ -185,6 +185,31 @@ func (Repository) ActiveWithoutEntry(ctx context.Context) ([]LeaseRow, error) {
 	return rows, err
 }
 
+// DepositDue is a running lease whose deposit is not fully received.
+type DepositDue struct {
+	ID        uuid.UUID `gorm:"column:id"`
+	StartOn   time.Time `gorm:"column:start_on"`
+	LeftCents int64     `gorm:"column:left_cents"`
+}
+
+// DepositsDue returns the active and notice leases whose deposit (the
+// lease's deposit_cents) is not fully received (Q-143): a deposit guarantee
+// counts on its received_on, or, recorded before that date existed, as the
+// journal reads it (ledger.Repository.Deposits).
+func (Repository) DepositsDue(ctx context.Context) ([]DepositDue, error) {
+	t, err := db.Tx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rows []DepositDue
+	err = t.Raw(`SELECT l.id, l.start_on, l.deposit_cents - coalesce(r.cents, 0) AS left_cents
+		FROM leases l LEFT JOIN LATERAL (SELECT sum(g.amount_cents) AS cents FROM guarantees g
+			WHERE g.lease_id = l.id AND g.kind = 'deposit' AND g.amount_cents > 0 AND (g.received_on IS NOT NULL OR g.received_legacy)) r ON true
+		WHERE l.state IN ('active', 'notice') AND l.deposit_cents > coalesce(r.cents, 0)
+		ORDER BY l.start_on, l.id`).Scan(&rows).Error
+	return rows, err
+}
+
 // LeaseState is a lease's state and dates.
 type LeaseState struct {
 	ID      uuid.UUID
