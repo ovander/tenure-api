@@ -89,6 +89,9 @@ func New(d Deps) (*App, error) {
 		Photos: inventory.PhotoStore{Store: d.Store, Scanner: d.Scanner, Params: params.Repository{}}}
 	ls := lease.Service{DB: d.API, Portfolio: pf, Issuer: issuer, Now: d.Now, NewID: newID,
 		Drafts: inventory.Drafter{NewID: newID}, Listings: lst}
+	// The listing reads the relocation rule through the lease service, which
+	// holds a copy of it to close listings (CloseFor needs no lease).
+	lst.Lease = ls
 	bs := billing.Service{DB: d.API, Lease: ls, Now: d.Now, NewID: newID, Mailer: d.Mailer, Issuer: issuer}
 	docs := document.Service{DB: d.API, Store: d.Store, Scanner: d.Scanner, Now: d.Now, NewID: newID}
 	ps := payment.Service{DB: d.API, Docs: docs, Params: params.Repository{}, Now: d.Now, NewID: newID}
@@ -119,7 +122,7 @@ func New(d Deps) (*App, error) {
 			Photos: inventory.PhotoStore{Store: d.Store, Scanner: d.Scanner, Params: params.Repository{}}, ESign: d.ESign,
 			Arrears: bs.OutstandingInTx}},
 		Listing: listing.Handler{Service: lst},
-		Overview: overview.Handler{Service: overview.Service{DB: d.API, Billing: bs, Lease: ls, Portfolio: pf, Params: params.Repository{}, Now: d.Now,
+		Overview: overview.Handler{Service: overview.Service{DB: d.API, Billing: bs, Lease: ls, Portfolio: pf, Params: params.Repository{}, Now: d.Now, Listing: lst,
 			SCI: sci.Service{DB: d.API, Tax: ts, Now: d.Now, NewID: newID}}},
 		Calendar:  calendar.Handler{Service: calendar.Service{DB: d.API, Params: params.Repository{}, Now: d.Now}},
 		Params:    params.Handler{Service: params.Service{DB: d.API, Now: d.Now}},

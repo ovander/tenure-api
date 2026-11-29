@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/ovander/tenure-api/internal/lease"
 	"github.com/ovander/tenure-api/internal/money"
 	"github.com/ovander/tenure-api/internal/params"
 	"github.com/ovander/tenure-api/internal/period"
@@ -214,6 +215,59 @@ func TestDraftInputNamesTheAmountField(t *testing.T) {
 		f := in.validate()
 		if len(f) != 1 || f[0].Field != field {
 			t.Errorf("%s: %+v", field, f)
+		}
+	}
+}
+
+// In a zone tendue the relocation rule warns, never blocks: an exemption on
+// the lease may lift it, and the lease's creation enforces it (Q-144).
+func TestCheckRelocation(t *testing.T) {
+	ps := fixtures(t)
+	for _, tc := range []struct {
+		name    string
+		rel     *lease.Relocation
+		tense   bool
+		warning string
+		limit   bool
+	}{
+		{"within the previous rent revised", &lease.Relocation{Applies: true, LimitCents: 80000}, true, "", true},
+		{"above the previous rent revised", &lease.Relocation{Applies: true, LimitCents: 79999}, true, "rent_above_relocation", true},
+		{"index not published", &lease.Relocation{Applies: true, IndexMissing: true}, true, "relocation_index", false},
+		{"no previous lease", &lease.Relocation{}, true, "", false},
+		{"not a zone tendue", &lease.Relocation{Applies: true, LimitCents: 1}, false, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := ready()
+			f.Asset.TenseZone, f.Relocation = tc.tense, tc.rel
+			c, err := Check(f, ps)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := ""
+			if len(c.Warnings) > 0 {
+				got = c.Warnings[0].Code
+			}
+			if got != tc.warning || len(c.Warnings) > 1 {
+				t.Errorf("warnings %+v, want %q", c.Warnings, tc.warning)
+			}
+			if !c.Ready || !c.RentChecked() {
+				t.Errorf("a warning blocked the listing: ready %v, rent checked %v", c.Ready, c.RentChecked())
+			}
+			if (c.Mentions.RelocationLimitCents != nil) != tc.limit {
+				t.Errorf("relocation limit %v", c.Mentions.RelocationLimitCents)
+			}
+		})
+	}
+}
+
+func TestRentChecked(t *testing.T) {
+	for codes, want := range map[string]bool{"": true, "title": true, "rent": false, "reference_rent": false, "rent_above_ceiling": false, "deposit": true} {
+		c := Checks{}
+		if codes != "" {
+			c.Missing = []Problem{{Code: codes}}
+		}
+		if c.RentChecked() != want {
+			t.Errorf("%q: rent checked %v", codes, !want)
 		}
 	}
 }

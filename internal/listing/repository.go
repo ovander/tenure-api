@@ -455,3 +455,15 @@ func (Repository) CloseIssued(ctx context.Context, lease uuid.UUID, assets []uui
 		WHERE asset_id IN ? AND state = 'issued' RETURNING *`, at, lease, at, by, assets).Scan(&rows).Error
 	return rows, err
 }
+
+// HasOpenIssued reports whether an asset has an issued listing that no lease
+// has closed yet.
+func (Repository) HasOpenIssued(ctx context.Context, asset uuid.UUID) (bool, error) {
+	t, err := db.Tx(ctx)
+	if err != nil {
+		return false, err
+	}
+	var n int64
+	err = t.Model(&listingRow{}).Where("asset_id = ? AND state = 'issued'", asset).Count(&n).Error
+	return n > 0, err
+}

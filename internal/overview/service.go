@@ -14,6 +14,7 @@ import (
 	"github.com/ovander/tenure-api/internal/invariant"
 	"github.com/ovander/tenure-api/internal/jobs"
 	"github.com/ovander/tenure-api/internal/lease"
+	"github.com/ovander/tenure-api/internal/listing"
 	"github.com/ovander/tenure-api/internal/money"
 	"github.com/ovander/tenure-api/internal/params"
 	"github.com/ovander/tenure-api/internal/payment"
@@ -35,7 +36,9 @@ type Service struct {
 	Lease       lease.Service
 	Portfolio   portfolio.Service
 	SCI         sci.Service
-	Now         func() time.Time
+	// Listing gives a vacant asset's reletting facts (RENT-SPEC-023).
+	Listing listing.Service
+	Now     func() time.Time
 }
 
 // View is the cockpit of a period.

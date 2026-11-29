@@ -11359,6 +11359,12 @@
                             "$ref": "#/definitions/problem.Body"
                         }
                     },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/problem.Body"
+                        }
+                    },
                     "422": {
                         "description": "Unprocessable Entity",
                         "schema": {
@@ -21013,6 +21019,12 @@
                 },
                 "ready": {
                     "type": "boolean"
+                },
+                "warnings": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/listing.Problem"
+                    }
                 }
             }
         },
@@ -21169,6 +21181,10 @@
                     "type": "integer"
                 },
                 "reference_rent_per_m2_cents": {
+                    "type": "integer"
+                },
+                "relocation_limit_cents": {
+                    "description": "RelocationLimitCents is the previous lease's rent revised by IRL, the\nmost a new lease may ask in a zone tendue without an exemption.",
                     "type": "integer"
                 },
                 "rent_controlled": {
@@ -22067,6 +22083,9 @@
                         "lease_create",
                         "diagnostic_missing",
                         "layout",
+                        "rent_check",
+                        "photos",
+                        "listing",
                         "rent_call_missing",
                         "payment_overdue",
                         "receipt_missing",

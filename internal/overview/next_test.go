@@ -98,6 +98,14 @@ func TestNextAsset(t *testing.T) {
 		{"a box of a lease in arrears filed under its apartment", NextAsset{ID: "A2", Let: true, Leases: []string{"L1"}},
 			[]Anomaly{leaseOf, leaseIRL}, []string{KindPaymentOverdue}},
 		{"let, nothing to do", NextAsset{ID: "A1", Let: true}, nil, []string{}},
+		// The reletting steps of a vacant asset, in order (RENT-SPEC-023, Q-144).
+		{"vacant, nothing done yet", NextAsset{ID: "A1", Diagnostics: []BlockerOf{{Ref: "dpe"}}, Reletting: &RelettingFacts{}}, nil,
+			[]string{ActDiagnosticMissing, ActLayout, ActRentCheck, ActPhotos, ActListing, ActLeaseCreate}},
+		{"vacant, layout and rent done", NextAsset{ID: "A1", Reletting: &RelettingFacts{Layout: true, RentChecked: true}}, nil,
+			[]string{ActPhotos, ActListing, ActLeaseCreate}},
+		{"vacant, listing issued", NextAsset{ID: "A1", Reletting: &RelettingFacts{Layout: true, RentChecked: true, Photos: 3, ListingIssued: true}}, nil,
+			[]string{ActLeaseCreate}},
+		{"let, no reletting even with its facts", NextAsset{ID: "A1", Let: true, Reletting: &RelettingFacts{}}, nil, []string{}},
 	} {
 		a := c.a
 		if got := actionKinds(Next(NextFacts{Today: today, Asset: &a, Anomalies: c.an})); !same(got, c.want) {

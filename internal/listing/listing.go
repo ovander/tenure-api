@@ -145,6 +145,17 @@ func (s Service) facts(ctx context.Context, r listingRow, today period.Date) (Fa
 		Terms: Terms{Title: v.Title, Body: v.Body, AvailableOn: v.AvailableOn, Furnished: v.Furnished, RentCents: v.RentCents,
 			ChargesCents: v.ChargesCents, ChargesMode: v.ChargesMode, DepositCents: v.DepositCents}}
 	f.DPE = latestDPE(diags)
+	if f.Asset.Tense() {
+		start := today
+		if v.AvailableOn != nil && today.Before(*v.AvailableOn) {
+			start = *v.AvailableOn
+		}
+		rel, err := s.Lease.RelocationInTx(ctx, []uuid.UUID{r.AssetID}, start)
+		if err != nil {
+			return Facts{}, err
+		}
+		f.Relocation = &rel
+	}
 	return f, nil
 }
 
@@ -408,4 +419,55 @@ func (s Service) choosePhotos(ctx context.Context, owner uuid.UUID, l listingRow
 		rows = append(rows, listingPhotoRow{OwnerID: owner, ListingID: l.ID, Source: c.Source, PhotoID: c.PhotoID, Position: i})
 	}
 	return rows, nil
+}
+
+// Reletting is how far an asset is on the way back to the market, as its
+// reletting steps read it (RENT-SPEC-023, Q-144).
+type Reletting struct {
+	// Photos counts the gallery's photos.
+	Photos int
+	// RentChecked: a listing whose rent is set and within the ceiling.
+	RentChecked bool
+	// ListingIssued: a listing issued and not closed by a lease.
+	ListingIssued bool
+	// ListingID is the current draft or issued listing, if any.
+	ListingID string
+}
+
+// RelettingInTx returns an asset's reletting facts inside the current
+// transaction (the overview's next steps).
+func (s Service) RelettingInTx(ctx context.Context, asset uuid.UUID, today period.Date) (Reletting, error) {
+	var out Reletting
+	gallery, err := s.Repo.Photos(ctx, asset)
+	if err != nil {
+		return out, err
+	}
+	out.Photos = len(gallery)
+	if out.ListingIssued, err = s.Repo.HasOpenIssued(ctx, asset); err != nil {
+		return out, err
+	}
+	cur, ok, err := s.Repo.CurrentListing(ctx, asset)
+	if err != nil || !ok || cur.State == "closed" {
+		return out, err
+	}
+	out.ListingID = cur.ID.String()
+	if cur.State != "draft" {
+		// No draft: the issued listing's rent was checked when it was issued.
+		out.RentChecked = true
+		return out, nil
+	}
+	ps, err := s.Params.Load(ctx)
+	if err != nil {
+		return out, err
+	}
+	f, err := s.facts(ctx, cur, today)
+	if err != nil {
+		return out, err
+	}
+	c, err := Check(f, ps)
+	if err != nil {
+		return out, err
+	}
+	out.RentChecked = c.RentChecked()
+	return out, nil
 }

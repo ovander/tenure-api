@@ -146,7 +146,7 @@ func (Renderer) RenderText(class Class, version, name string, data any) (string,
 	}
 	var b strings.Builder
 	if err := t.Execute(&b, data); err != nil {
-		return "", fmt.Errorf("document: render %s/%s: %w", class, name, err)
+		return "", fmt.Errorf("document: render %s/%s/%s: %w", class, version, name, err)
 	}
 	return b.String(), nil
 }

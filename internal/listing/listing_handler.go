@@ -110,7 +110,7 @@ func (h Handler) UpdateListing(w http.ResponseWriter, r *http.Request) {
 //	@Param			body			body		IssueInput	true	"dry_run ({} to issue)"
 //	@Param			X-Owner-Scope	header		string		false	"owner scope"
 //	@Success		200				{object}	View
-//	@Failure		400,401,403,404,409,412,422,428,503	{object}	problem.Body
+//	@Failure		400,401,403,404,409,412,415,422,428,503	{object}	problem.Body
 //	@Security		BearerAuth
 //	@Router			/listings/{id}/issue [post]
 func (h Handler) IssueListing(w http.ResponseWriter, r *http.Request) {

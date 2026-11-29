@@ -18,6 +18,7 @@ import (
 	"github.com/ovander/tenure-api/internal/document"
 	"github.com/ovander/tenure-api/internal/invariant"
 	"github.com/ovander/tenure-api/internal/inventory"
+	"github.com/ovander/tenure-api/internal/lease"
 	"github.com/ovander/tenure-api/internal/params"
 	"github.com/ovander/tenure-api/internal/period"
 	"github.com/ovander/tenure-api/internal/portfolio"
@@ -34,8 +35,11 @@ type Service struct {
 	Portfolio portfolio.Service
 	Params    params.Repository
 	Issuer    document.Issuer
-	Now       func() time.Time
-	NewID     func() uuid.UUID
+	// Lease reads the relocation rule a new lease would meet; set after the
+	// lease service, which holds this one to close listings.
+	Lease lease.Service
+	Now   func() time.Time
+	NewID func() uuid.UUID
 }
 
 func (s Service) now() time.Time { return s.Now().UTC().Truncate(time.Microsecond) }

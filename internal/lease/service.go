@@ -922,3 +922,46 @@ func (s Service) ApplyRevisionInTx(ctx context.Context, v View, rentCents int64,
 	}
 	return audit.Record(ctx, "lease.revise", audit.Entity{Type: "lease", ID: v.ID.String()}, before, after)
 }
+
+// Relocation is the relocation rule (rent_control.relocation_rule) as it
+// would apply to a new lease of some assets starting on a day: the rent of
+// the previous lease revised by IRL, when there is a previous lease and the
+// rule applies. IndexMissing says the IRL value it needs is not published
+// yet, so the limit is unknown.
+type Relocation struct {
+	Applies      bool
+	LimitCents   money.Cents
+	IndexMissing bool
+}
+
+// RelocationInTx returns the relocation limit for a new lease of assets
+// starting on start, inside the current transaction, as a creation checks
+// it (RENT-SPEC-008, Q-102); a listing reads it before the lease exists
+// (Q-144).
+func (s Service) RelocationInTx(ctx context.Context, assets []uuid.UUID, start period.Date) (Relocation, error) {
+	ps, err := s.Params.Load(ctx)
+	if err != nil {
+		return Relocation{}, err
+	}
+	rule, err := ps.RelocationRule(start)
+	if err != nil || !rule.Applies {
+		return Relocation{}, err
+	}
+	prev, ok, err := s.Repo.PreviousLease(ctx, assets, uuid.Nil, start.Time())
+	if err != nil || !ok {
+		return Relocation{}, err
+	}
+	q, _ := strconv.Atoi(prev.IRLRefQuarter[len(prev.IRLRefQuarter)-1:])
+	latest, found, err := s.Params.LatestIRLOfQuarter(ctx, q)
+	if err != nil {
+		return Relocation{}, err
+	}
+	if !found || prev.IRLRefValue <= 0 || latest.Value <= 0 {
+		return Relocation{Applies: true, IndexMissing: true}, nil
+	}
+	limit, err := money.MulDivHalfUp(money.Cents(prev.RentCents), latest.Value, prev.IRLRefValue)
+	if err != nil {
+		return Relocation{}, err
+	}
+	return Relocation{Applies: true, LimitCents: limit}, nil
+}
