@@ -73,6 +73,16 @@ func (Repository) Photo(ctx context.Context, id uuid.UUID) (photoRow, bool, erro
 	return rows[0], true, nil
 }
 
+// LockGallery serialises the changes to an asset's gallery (positions and
+// cover) until the transaction ends.
+func (Repository) LockGallery(ctx context.Context, asset uuid.UUID) error {
+	t, err := db.Tx(ctx)
+	if err != nil {
+		return err
+	}
+	return t.Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", "asset-gallery:"+asset.String()).Error
+}
+
 // NextPosition is the position after an asset's last photo, and whether it
 // has a cover yet.
 func (Repository) NextPosition(ctx context.Context, asset uuid.UUID) (int, bool, error) {

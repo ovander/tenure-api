@@ -168,12 +168,17 @@ func (s Service) UploadPhoto(ctx context.Context, p *auth.Principal, requestID s
 		if err != nil {
 			return err
 		}
-		pos, hasCover, err := s.Repo.NextPosition(ctx, asset)
+		key := fmt.Sprintf("%s/asset/%s/photos/%s.jpg", sc.OwnerID, asset, id)
+		version, err := document.Archive(ctx, s.Photos.Store, key, c.Bytes, "image/jpeg", c.SHA256, document.RetainUntil(now.In(paris()), years).Time())
 		if err != nil {
 			return err
 		}
-		key := fmt.Sprintf("%s/asset/%s/photos/%s.jpg", sc.OwnerID, asset, id)
-		version, err := document.Archive(ctx, s.Photos.Store, key, c.Bytes, "image/jpeg", c.SHA256, document.RetainUntil(now.In(paris()), years).Time())
+		// Concurrent uploads to one gallery take distinct positions and a
+		// single cover.
+		if err := s.Repo.LockGallery(ctx, asset); err != nil {
+			return err
+		}
+		pos, hasCover, err := s.Repo.NextPosition(ctx, asset)
 		if err != nil {
 			return err
 		}
@@ -188,6 +193,20 @@ func (s Service) UploadPhoto(ctx context.Context, p *auth.Principal, requestID s
 			map[string]any{"photo": out, "original_sha256": c.OriginalSHA256, "original_size_bytes": c.OriginalSize, "size_bytes": len(c.Bytes)})
 	})
 	return out, err
+}
+
+// lockedPhoto reads a photo once its gallery is locked, so that the
+// positions and the cover it changes are not moved by another transaction
+// meanwhile.
+func (s Service) lockedPhoto(ctx context.Context, id uuid.UUID) (photoRow, bool, error) {
+	cur, ok, err := s.Repo.Photo(ctx, id)
+	if err != nil || !ok {
+		return cur, ok, err
+	}
+	if err := s.Repo.LockGallery(ctx, cur.AssetID); err != nil {
+		return photoRow{}, false, err
+	}
+	return s.Repo.Photo(ctx, id)
 }
 
 // UpdatePhoto changes a photo's caption, position and cover when its
@@ -209,7 +228,7 @@ func (s Service) UpdatePhoto(ctx context.Context, p *auth.Principal, requestID s
 	}
 	var out PhotoView
 	err = s.DB.InScope(ctx, sc, func(ctx context.Context) error {
-		cur, ok, err := s.Repo.Photo(ctx, id)
+		cur, ok, err := s.lockedPhoto(ctx, id)
 		if err != nil {
 			return err
 		}
@@ -254,7 +273,7 @@ func (s Service) RemovePhoto(ctx context.Context, p *auth.Principal, requestID s
 		return err
 	}
 	return s.DB.InScope(ctx, sc, func(ctx context.Context) error {
-		cur, ok, err := s.Repo.Photo(ctx, id)
+		cur, ok, err := s.lockedPhoto(ctx, id)
 		if err != nil {
 			return err
 		}

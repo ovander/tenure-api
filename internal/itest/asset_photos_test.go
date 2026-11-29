@@ -9,6 +9,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -179,6 +180,40 @@ func TestAssetPhotos(t *testing.T) {
 		}
 		if r := postAssetPhoto(t, tok, "", apt.ID, "", []byte("%PDF-1.4 not a photo")); r.Status != 422 {
 			t.Errorf("not an image: %d %s", r.Status, r.Body)
+		}
+	})
+	t.Run("concurrent uploads take distinct positions and one cover (Graphify, #305)", func(t *testing.T) {
+		var house idv
+		call(t, "POST", "/assets", req{tok: tok, body: map[string]any{"kind": "house", "address": "5 rue P, Lyon"}}).json(t, &house)
+		const n = 6
+		statuses := make([]int, n)
+		var wg sync.WaitGroup
+		for i := range n {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				statuses[i] = postAssetPhoto(t, tok, "", house.ID, "", exifJPEG(t)).Status
+			}()
+		}
+		wg.Wait()
+		for i, st := range statuses {
+			if st != 201 {
+				t.Errorf("upload %d: %d", i, st)
+			}
+		}
+		var gallery []assetPhotoView
+		call(t, "GET", "/assets/"+house.ID+"/photos", req{tok: tok}).json(t, &gallery)
+		covers := 0
+		for i, p := range gallery {
+			if p.Position != i {
+				t.Errorf("photo %d at position %d", i, p.Position)
+			}
+			if p.Cover {
+				covers++
+			}
+		}
+		if len(gallery) != n || covers != 1 {
+			t.Errorf("gallery of %d photos with %d covers: %+v", len(gallery), covers, gallery)
 		}
 	})
 	t.Run("the accountant and another owner see nothing", func(t *testing.T) {
