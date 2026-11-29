@@ -2589,3 +2589,17 @@ Readings taken issuing and exporting (slice 1b-ii, #308), the conservative way:
   transaction, with its own audit event (`listing.close`); a draft stays a draft. The AN is
   lease-bound: no retention clock at issue, and the clock starts when the lease that closed it
   ends (Q-68). A listing never followed by a lease keeps its PDF until then.
+
+Readings taken for the reletting steps (slice 1c, #310), the conservative way:
+- **When they show.** On an asset no running lease covers (not under notice either: a lease in
+  notice still runs) and that has no draft lease. Once a draft lease exists, the lease's own steps
+  take over. An accountant sees none: the listing is not theirs to see.
+- **Each step's fact.** `layout`: the asset has rooms described. `rent_check`: the current draft
+  listing's rent is set and none of `rent`, `reference_rent`, `rent_above_ceiling` is missing, or
+  an issued listing has no draft beside it. `photos`: one photo in the gallery. `listing`: an
+  issued listing no lease has closed yet. None is ticked by hand.
+- **The relocation rule warns.** In a zone tendue, a listing whose rent is above the previous
+  lease's rent revised by IRL carries a warning, and so does one whose index is not published yet;
+  neither stops the issue nor the `rent_check` step. The exemptions (works, an under-valued
+  rent) are recorded on the lease, whose creation enforces the rule; a listing cannot record
+  them.
