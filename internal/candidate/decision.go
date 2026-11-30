@@ -112,6 +112,16 @@ func (s Service) Decide(ctx context.Context, p *auth.Principal, requestID string
 	}
 	out := DecisionView{Rejected: []uuid.UUID{}}
 	err = s.DB.InScope(ctx, sc, func(ctx context.Context) error {
+		// The asset's decisions go one at a time, before any file is locked:
+		// a choice locks its file then the asset's other open files, and two
+		// at once would otherwise lock them in opposite orders.
+		cur, err := s.Repo.File(ctx, id, false)
+		if err != nil {
+			return err
+		}
+		if err := s.Repo.LockDecisions(ctx, cur.AssetID); err != nil {
+			return err
+		}
 		file, err := s.openFile(ctx, id)
 		if err != nil {
 			return err

@@ -413,3 +413,14 @@ func (Repository) Due(ctx context.Context, today time.Time) ([]uuid.UUID, error)
 	err = t.Model(&fileRow{}).Where("purge_after <= ? AND purged_at IS NULL", today).Order("purge_after, id").Pluck("id", &ids).Error
 	return ids, err
 }
+
+// LockDecisions serialises the decisions on an asset's files until the
+// transaction ends, taken before any file is locked, so two decisions never
+// lock the asset's files in opposite orders.
+func (Repository) LockDecisions(ctx context.Context, asset uuid.UUID) error {
+	t, err := db.Tx(ctx)
+	if err != nil {
+		return err
+	}
+	return t.Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", "candidate-decision:"+asset.String()).Error
+}

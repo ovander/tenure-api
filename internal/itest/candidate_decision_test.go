@@ -230,4 +230,47 @@ func TestCandidateDecision(t *testing.T) {
 			t.Error("no candidate.purge event")
 		}
 	})
+
+	t.Run("two decisions on one asset at once never deadlock", func(t *testing.T) {
+		// Another decision on the asset's second file holds what Decide takes
+		// (the asset's decision lock, then its own file) and, as OpenFiles
+		// does, reaches the first file, while the API chooses the first file
+		// (Graphify on #333, decision.go:115). Locked in no common order, the
+		// two would deadlock and one decision fail with a 500.
+		var a2 idv
+		call(t, "POST", "/assets", req{tok: tok, body: map[string]any{"kind": "apartment", "address": "7 rue D, Lyon"}}).json(t, &a2)
+		mk := func(label string) string {
+			var v candidateView
+			call(t, "POST", "/assets/"+a2.ID+"/candidates", req{tok: tok, body: map[string]any{"label": label, "rent_cents": 60000}}).json(t, &v)
+			call(t, "POST", "/candidates/"+v.ID+"/people", req{tok: tok, body: map[string]any{"role": "applicant", "last_name": label}})
+			return v.ID
+		}
+		first, second := mk("Premier"), mk("Second")
+		tx, err := env.super.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if _, err := tx.Exec(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "candidate-decision:"+a2.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(`SELECT 1 FROM candidates WHERE id = $1 FOR UPDATE`, second); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan resp, 1)
+		go func() {
+			lt := map[string]any{"start_on": "2025-05-01"}
+			for k, v := range terms {
+				lt[k] = v
+			}
+			done <- call(t, "POST", "/candidates/"+first+"/decision", req{tok: tok, body: map[string]any{"decision": "choose", "lease": lt}})
+		}()
+		time.Sleep(300 * time.Millisecond)
+		_, errOther := tx.Exec(`SELECT 1 FROM candidates WHERE id = $1 FOR UPDATE`, first)
+		_ = tx.Rollback()
+		r := <-done
+		if errOther != nil || r.Status != 200 {
+			t.Fatalf("concurrent decisions: the other failed with %v, the API answered %d %s", errOther, r.Status, r.Body)
+		}
+	})
 }
