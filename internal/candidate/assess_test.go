@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -156,5 +157,15 @@ func TestPersonInputValidate(t *testing.T) {
 		if got := len(in.validate()) > 0; got != c.bad {
 			t.Errorf("%s: invalid = %v", c.name, got)
 		}
+	}
+}
+
+// TestLongFirstNameReportedOnItsField: the error of a first name over the
+// limit is shown on first_name, not last_name (Graphify on #329).
+func TestLongFirstNameReportedOnItsField(t *testing.T) {
+	in := PersonInput{Role: RoleApplicant, FirstName: strings.Repeat("a", 101), LastName: "Exemple"}
+	f := in.validate()
+	if len(f) != 1 || f[0].Field != "first_name" {
+		t.Errorf("errors %+v, want one on first_name", f)
 	}
 }
