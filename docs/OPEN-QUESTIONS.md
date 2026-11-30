@@ -2671,10 +2671,11 @@ its `source_url`:
 - **Guarantors are not made sureties** (slice 2c): a surety needs the guarantor's name and
   address (`guarantee/guarantor-incomplete`), and a candidate file holds no address, so the
   guarantors stay on the file and the owner adds the surety on the lease.
-- **Purge day** (slice 2c): the decision + `candidate.retention_months`, clamped to the month's
-  end (`candidate.PurgeAfter`). The chosen file's day moves to the lease's activation + the same
-  when later, never earlier. No route deletes a draft lease, so the case « the draft is deleted »
-  does not arise: a chosen file whose lease is never activated is purged at its decision's day.
+- **Purge day** (slice 2c): a rejected file's is the decision + `candidate.retention_months`,
+  clamped to the month's end (`candidate.PurgeAfter`). A chosen file has none while its lease is
+  a draft, and gets the lease's activation + the same (owner, 2026-11-30, after Graphify on
+  #333: « attendre l'activation »). No route deletes a draft lease; a chosen file whose lease is
+  never activated is kept until the owner erases it (`DELETE /candidates/{id}`).
 
 Slices: 2a this plan (#326); 2b the files, people, documents, completeness and ratio (API, #328); 2c (#332)
 the decision into a draft lease and `candidates.purge` (API); 2d the screens (tenure-web).
