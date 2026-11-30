@@ -185,9 +185,48 @@ func TestListing(t *testing.T) {
 		if n := superCount(t, `SELECT count(*) FROM asset_diagnostics WHERE id = $1 AND ges_class IS NULL AND energy_cost_high_cents = 124000`, dpe.ID); n != 1 {
 			t.Error("the GES class was not erased, or the estimate went with it")
 		}
-		// Given again, it is back, for the listing below.
-		call(t, "PUT", "/diagnostics/"+dpe.ID, req{tok: tok, ifMatch: etag(cleared.Version), body: map[string]any{"kind": "dpe", "done_on": done, "result": "D",
-			"ges_class": "e"}}).json(t, &dpe)
+		// The estimate cleared while the GES class is given again: the class
+		// is back, the estimate gone.
+		put := func(version int, body map[string]any) resp {
+			t.Helper()
+			r := call(t, "PUT", "/diagnostics/"+dpe.ID, req{tok: tok, ifMatch: etag(version), body: body})
+			if r.Status != 200 {
+				t.Fatalf("PUT /diagnostics/{id} %v: %d %s", body, r.Status, r.Body)
+			}
+			return r
+		}
+		// A figure erased is left out of the answer: decode into a new value.
+		previous := cleared.Version
+		cleared = struct {
+			Version  int     `json:"version"`
+			GESClass *string `json:"ges_class"`
+			High     *int64  `json:"energy_cost_high_cents"`
+		}{}
+		put(previous, map[string]any{"kind": "dpe", "done_on": done, "result": "D", "ges_class": "e", "clear_energy_cost": true}).json(t, &cleared)
+		if cleared.GESClass == nil || *cleared.GESClass != "E" || cleared.High != nil {
+			t.Errorf("the estimate cleared, the GES class given: %+v", cleared)
+		}
+		if n := superCount(t, `SELECT count(*) FROM asset_diagnostics WHERE id = $1 AND ges_class = 'E'
+			AND energy_cost_low_cents IS NULL AND energy_cost_high_cents IS NULL AND energy_cost_year IS NULL`, dpe.ID); n != 1 {
+			t.Error("the estimate was not erased, or the GES class not kept")
+		}
+		// Only a DPE has figures to clear.
+		var erp struct {
+			ID      string `json:"id"`
+			Version int    `json:"version"`
+		}
+		if r := call(t, "POST", "/assets/"+asset+"/diagnostics", req{tok: tok, body: map[string]any{"kind": "erp", "done_on": done, "result": "Aucun risque"}}); r.Status != 201 && r.Status != 200 {
+			t.Fatalf("an ERP recorded: %d %s", r.Status, r.Body)
+		} else {
+			r.json(t, &erp)
+		}
+		if r := call(t, "PUT", "/diagnostics/"+erp.ID, req{tok: tok, ifMatch: etag(erp.Version), body: map[string]any{"kind": "erp", "done_on": done,
+			"result": "Aucun risque", "clear_energy_cost": true}}); r.Status != 422 || !strings.Contains(string(r.Body), "clear_energy_cost") {
+			t.Errorf("an ERP's estimate cleared: %d %s", r.Status, r.Body)
+		}
+		// Given again, the figures are back, for the listing below.
+		put(cleared.Version, map[string]any{"kind": "dpe", "done_on": done, "result": "D", "ges_class": "e",
+			"energy_cost_low_cents": 90000, "energy_cost_high_cents": 124000, "energy_cost_year": 2023}).json(t, &dpe)
 		avail := today().AddDays(20).String()
 		var got listingView
 		audited(t, seen, "PUT /listings/{id}", 200, func() resp {
