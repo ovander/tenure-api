@@ -3,8 +3,6 @@ package document
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -139,57 +137,21 @@ func (s Service) Upload(ctx context.Context, p *auth.Principal, requestID string
 	}
 	id := s.NewID()
 	qkey := QuarantinePrefix + sc.OwnerID.String() + "/" + id.String()
-	h := sha256.New()
-	c := &counter{r: io.LimitReader(in.File, MaxUploadBytes+1), h: h}
-	qversion, err := s.Store.PutQuarantine(ctx, qkey, c)
-	defer func() {
-		// Deleting the quarantined object is best effort: the prefix holds no
-		// lock, and a leftover is never referenced.
-		if qversion != "" {
-			if err := s.Store.Delete(context.WithoutCancel(ctx), qkey, qversion); err != nil {
-				slog.WarnContext(ctx, "quarantine delete failed", "key", qkey, "error", err)
-			}
-		}
-	}()
-	if err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			return View{}, invariant.New(TypeUploadTooLarge, "")
-		}
-		return View{}, err
-	}
-	if c.n > MaxUploadBytes {
-		return View{}, invariant.New(TypeUploadTooLarge, fmt.Sprintf("more than %d bytes", MaxUploadBytes))
-	}
-	sum := hex.EncodeToString(h.Sum(nil))
-	verdict, err := s.scan(ctx, qkey, qversion)
-	if err != nil {
-		slog.ErrorContext(ctx, "upload scan failed", "error", err, "request_id", requestID)
-		return View{}, invariant.New(TypeScanUnavailable, "")
-	}
-	if !verdict.Clean {
+	scr, err := Screen(ctx, s.Store, s.Scanner, qkey, in.Name, in.File)
+	if scr.Infected != "" {
 		slog.WarnContext(ctx, "upload rejected by antivirus", "owner_id", sc.OwnerID, "sub", p.Sub,
-			"signature", verdict.Signature, "sha256", sum, "size", c.n, "request_id", requestID)
+			"signature", scr.Infected, "sha256", scr.SHA256, "size", scr.Size, "request_id", requestID)
 		if err := s.DB.InScope(ctx, sc, func(ctx context.Context) error {
 			return audit.Record(ctx, "document.reject", audit.Entity{Type: "upload", ID: id.String()}, nil,
-				map[string]any{"class": in.Class, "sha256": sum, "size_bytes": c.n, "signature": verdict.Signature})
+				map[string]any{"class": in.Class, "sha256": scr.SHA256, "size_bytes": scr.Size, "signature": scr.Infected})
 		}); err != nil {
 			return View{}, err
 		}
-		return View{}, invariant.New(TypeInfected, verdict.Signature)
 	}
-	// The type is checked after the scan, so that every infected file is
-	// logged, whatever it claims to be.
-	contentType, ext, ok := sniff(c.head, in.Name)
-	if !ok || c.n == 0 {
-		return View{}, invariant.New(TypeTypeNotAllowed, http.DetectContentType(c.head))
-	}
-	// The clean file is read back from quarantine and archived inside the
-	// transaction, locked only once it commits (Archive).
-	data, err := s.readQuarantined(ctx, qkey, qversion, sum)
 	if err != nil {
 		return View{}, err
 	}
+	data, sum, contentType, ext := scr.Data, scr.SHA256, scr.ContentType, scr.Ext
 	var out View
 	err = s.DB.InScope(ctx, sc, func(ctx context.Context) error {
 		if err := s.checkLinks(ctx, in); err != nil {
@@ -211,7 +173,7 @@ func (s Service) Upload(ctx context.Context, p *auth.Principal, requestID string
 			return err
 		}
 		row := documentRow{ID: id, OwnerID: sc.OwnerID, Class: string(in.Class), AssetID: in.AssetID, LeaseID: in.LeaseID,
-			ObjectKey: key, ObjectVersion: version, SHA256: sum, SizeBytes: c.n, IssuedAt: &now, CreatedAt: now, CreatedBy: p.Sub,
+			ObjectKey: key, ObjectVersion: version, SHA256: sum, SizeBytes: scr.Size, IssuedAt: &now, CreatedAt: now, CreatedBy: p.Sub,
 			Source: SourceUpload, ContentType: contentType, OriginalName: cleanName(in.Name), SignsDocumentID: in.SignsDocumentID}
 		if in.Period != nil {
 			ps := in.Period.String()
@@ -253,15 +215,6 @@ func (s Service) ReadInTx(ctx context.Context, id uuid.UUID, max int64) (View, [
 		return View{}, nil, fmt.Errorf("%w: %s", ErrChecksum, d.ObjectKey)
 	}
 	return view(d), b, nil
-}
-
-func (s Service) scan(ctx context.Context, key, version string) (Verdict, error) {
-	obj, err := s.Store.Open(ctx, key, version)
-	if err != nil {
-		return Verdict{}, err
-	}
-	defer func() { _ = obj.Close() }()
-	return s.Scanner.Scan(ctx, obj)
 }
 
 func (s Service) checkLinks(ctx context.Context, in UploadInput) error {
@@ -307,22 +260,4 @@ func cleanName(name string) string {
 		return ""
 	}
 	return out
-}
-
-// readQuarantined reads a scanned upload back from quarantine and checks it
-// is the file that was hashed on the way in.
-func (s Service) readQuarantined(ctx context.Context, key, version, sum string) ([]byte, error) {
-	obj, err := s.Store.Open(ctx, key, version)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = obj.Close() }()
-	data, err := io.ReadAll(io.LimitReader(obj, MaxUploadBytes+1))
-	if err != nil {
-		return nil, fmt.Errorf("document: read %s: %w", key, err)
-	}
-	if SHA256(data) != sum {
-		return nil, fmt.Errorf("%w: %s", ErrChecksum, key)
-	}
-	return data, nil
 }
