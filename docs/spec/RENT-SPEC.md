@@ -417,7 +417,14 @@ A vacant asset is put back on the market from Tenure. The steps to take show on 
   5. the listing ready;
   6. the lease to create.
 
-**Slice 2 — candidate files** (after slice 1, owner 2026-11-29): RENT-SPEC-009's candidate file, linked to the asset's listing: the documents allowed by décret 2015-1437, the completeness and rent-to-income ratio, the file of a rejected candidate deleted after three months with only a dated trace kept, and the chosen candidate becoming the draft lease's tenant.
+**Slice 2 — candidate files** (after slice 1; owner 2026-11-29 and 2026-11-30, Q-145). RENT-SPEC-009's candidate file, linked to the asset's listing.
+
+- **Who files.** The owner files each candidate and the documents received by e-mail or on paper. A candidate has no access to Tenure: no account, no link (identity stays Socrate only).
+- **The file.** One or more applicants and their guarantors, each with their monthly income. Documents are filed under the categories décret 2015-1437 allows, which live in `legal_params` (`candidate`). A document of any other kind is refused, and so is a file without its category.
+- **Completeness and ratio.** A file is complete when each person has a document in each required category. Tenure shows the rent-to-income ratio: the applicants' monthly income, then with the guarantors' income, divided by the listing's rent including charges. Scoring is the owner's: Tenure shows the ratio, with no threshold and no verdict.
+- **Store.** A candidate's documents are scanned and stripped of their metadata like every upload, but they stay **outside the archive**. They go in a store without object lock, so that they can be deleted on time.
+- **Decision.** The owner rejects a candidate, or chooses one. A chosen candidate's applicants become the tenants of a draft lease on the asset, prefilled from the listing; the other candidates of the listing are rejected.
+- **Deletion (RGPD).** A rejected candidate's documents and personal data are deleted `candidate.retention_months` after the decision; only a dated « rejected » trace stays. The chosen candidate's documents are deleted the same delay after the lease is activated; the lease keeps the tenants and guarantors it needs. The owner may delete a file at any time (for example at the candidate's request). The audit trail never holds a candidate's personal data, so that the deletion is real.
 
 ## RENT-SPEC-022 — Security and audit trail (phase 1, day 1)
 
@@ -494,3 +501,4 @@ From the first release every business change is recorded in an append-only, hash
 | 2026-11-01 | 1.2 | Implementation feedback (OPEN-QUESTIONS Q-27, Q-28, Q-29, Q-31, Q-32): 222 per local, rent control as three dated rules (irl\_cap, zone ceiling, relocation rule), 229/230 non-recoverable shares, parameters keyed by income year, consistent ownership shares per lease |
 | 2026-11-01 | 1.3 | Browser login through a Backend-for-Frontend (backendkit bff): no token in the browser, session cookie and CSRF (RENT-SPEC-022) |
 | 2026-11-29 | 1.4 | RENT-SPEC-023 reletting a vacant asset: slice 1 (asset photos, the listing checked against its mandatory mentions, the steps on the vacant asset), then slice 2 (candidate files), Q-144 |
+| 2026-11-30 | 1.5 | RENT-SPEC-023 slice 2, candidate files: filed by the owner, documents of décret 2015-1437 outside the archive, completeness and the rent-to-income ratio shown, decision into a draft lease, deletion after `candidate.retention_months` (Q-145) |
