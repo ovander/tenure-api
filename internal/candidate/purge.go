@@ -3,8 +3,11 @@ package candidate
 import (
 	"context"
 
+	"github.com/google/uuid"
+
 	"github.com/ovander/tenure-api/internal/db"
 	"github.com/ovander/tenure-api/internal/jobs"
+	"github.com/ovander/tenure-api/internal/period"
 )
 
 // PurgeJob is candidates.purge (RENT-BE-001 §5, Q-145): daily at 03:30, per
@@ -25,16 +28,9 @@ func PurgeJob(s Service) jobs.Job {
 			if o.DryRun {
 				return map[string]any{"due": ids}, nil
 			}
-			by := actorOf(ctx)
-			erased := 0
-			for _, id := range ids {
-				done, err := s.eraseInTx(ctx, id, by, "candidate.purge")
-				if err != nil {
-					return nil, err
-				}
-				if done {
-					erased++
-				}
+			erased, err := s.PurgeInTx(ctx, ids, o.Today, actorOf(ctx))
+			if err != nil {
+				return nil, err
 			}
 			return map[string]any{"erased": erased}, nil
 		},
@@ -49,4 +45,30 @@ func actorOf(ctx context.Context) string {
 		return sc.ActorSub
 	}
 	return "system:" + sc.Role
+}
+
+// PurgeInTx erases, inside the caller's transaction, the files ids whose
+// purge day has come by today, recording candidate.purge, and returns how
+// many it erased. Each file's day is read again under its row lock: the list
+// may have gone stale since it was read, when a lease's activation moved a
+// day later in between, and such a file is left as it is.
+func (s Service) PurgeInTx(ctx context.Context, ids []uuid.UUID, today period.Date, by string) (int, error) {
+	erased := 0
+	for _, id := range ids {
+		f, err := s.Repo.File(ctx, id, true)
+		if err != nil {
+			return erased, err
+		}
+		if f.PurgeAfter == nil || today.Before(period.FromTime(*f.PurgeAfter)) {
+			continue
+		}
+		done, err := s.eraseInTx(ctx, id, by, "candidate.purge")
+		if err != nil {
+			return erased, err
+		}
+		if done {
+			erased++
+		}
+	}
+	return erased, nil
 }

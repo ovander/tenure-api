@@ -3,10 +3,17 @@
 package itest
 
 import (
+	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/ovander/tenure-api/internal/candidate"
+	"github.com/ovander/tenure-api/internal/db"
+	"github.com/ovander/tenure-api/internal/params"
+	"github.com/ovander/tenure-api/internal/period"
 )
 
 const (
@@ -173,6 +180,26 @@ func TestCandidateDecision(t *testing.T) {
 		}
 		if superCount(t, `SELECT count(*) FROM audit_events WHERE owner_id = $1 AND action = 'candidate.purge.schedule'`, owner.ID) != 1 {
 			t.Error("no candidate.purge.schedule event")
+		}
+	})
+
+	t.Run("a purge list gone stale erases no file whose day was moved", func(t *testing.T) {
+		// The chosen file was due when the job listed it, then its lease's
+		// activation moved its day later before the job reached it
+		// (Graphify on #333, purge.go:29): the job must erase nothing.
+		svc := candidate.Service{DB: env.apiDB, Params: params.Repository{}, Store: env.store, Now: time.Now,
+			NewID: func() uuid.UUID { return uuid.Must(uuid.NewV7()) }}
+		var erased int
+		err := env.jobsDB.InScope(context.Background(), db.Scope{OwnerID: uuid.MustParse(owner.ID), Role: "job"}, func(ctx context.Context) error {
+			var err error
+			erased, err = svc.PurgeInTx(ctx, []uuid.UUID{uuid.MustParse(chosen.ID)}, period.FromTime(time.Now()), "system:job")
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if erased != 0 || superCount(t, `SELECT count(*) FROM candidates WHERE id = $1 AND purged_at IS NULL AND label <> ''`, chosen.ID) != 1 {
+			t.Errorf("a file not due was erased (%d)", erased)
 		}
 	})
 
