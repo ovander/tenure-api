@@ -2556,7 +2556,9 @@ Readings taken building the draft (slice 1b-i, #306), the conservative way:
 - **Unknown clients keep the figures.** An asset update that does not restate `main_rooms`, and
   an update of the same DPE (same date) that does not restate its GES class or estimate, keep
   them: a client that does not know the new fields never erases them. A DPE with another date is
-  another report and starts without them.
+  another report and starts without them. A figure is erased only explicitly (#316):
+  `PUT /diagnostics/{id}` with `clear_ges_class` or `clear_energy_cost`, on a DPE with a date,
+  never together with the figure it clears (422 on the flag); the other figure stays.
 - **The worse class decides.** The excessive wording and the « may not be let » rule read the
   worse of the energy class and the GES class, as the DPE's own label does.
 - **Charges.** A flat rate is offered only for a furnished dwelling; an unfurnished one pays

@@ -162,6 +162,29 @@ func TestListing(t *testing.T) {
 		if n := superCount(t, `SELECT count(*) FROM asset_diagnostics WHERE id = $1 AND ges_class = 'E' AND energy_cost_high_cents = 124000`, dpe.ID); n != 1 {
 			t.Error("a DPE update without the GES class and the estimate erased them")
 		}
+		// A figure is erased only explicitly (#316), never given and cleared
+		// at once, and only on a DPE; the other figure stays.
+		dpe.Version++
+		if r := call(t, "PUT", "/diagnostics/"+dpe.ID, req{tok: tok, ifMatch: etag(dpe.Version), body: map[string]any{"kind": "dpe", "done_on": done, "result": "D",
+			"ges_class": "E", "clear_ges_class": true}}); r.Status != 422 || !strings.Contains(string(r.Body), "clear_ges_class") {
+			t.Errorf("a GES class given and cleared: %d %s", r.Status, r.Body)
+		}
+		var cleared struct {
+			Version  int     `json:"version"`
+			GESClass *string `json:"ges_class"`
+			High     *int64  `json:"energy_cost_high_cents"`
+		}
+		call(t, "PUT", "/diagnostics/"+dpe.ID, req{tok: tok, ifMatch: etag(dpe.Version), body: map[string]any{"kind": "dpe", "done_on": done, "result": "D",
+			"clear_ges_class": true}}).json(t, &cleared)
+		if cleared.GESClass != nil || cleared.High == nil || *cleared.High != 124000 {
+			t.Errorf("the GES class cleared, the estimate kept: %+v", cleared)
+		}
+		if n := superCount(t, `SELECT count(*) FROM asset_diagnostics WHERE id = $1 AND ges_class IS NULL AND energy_cost_high_cents = 124000`, dpe.ID); n != 1 {
+			t.Error("the GES class was not erased, or the estimate went with it")
+		}
+		// Given again, it is back, for the listing below.
+		call(t, "PUT", "/diagnostics/"+dpe.ID, req{tok: tok, ifMatch: etag(cleared.Version), body: map[string]any{"kind": "dpe", "done_on": done, "result": "D",
+			"ges_class": "e"}}).json(t, &dpe)
 		avail := today().AddDays(20).String()
 		var got listingView
 		audited(t, seen, "PUT /listings/{id}", 200, func() resp {

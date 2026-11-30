@@ -359,7 +359,7 @@ func (h Handler) CreateDiagnostic(w http.ResponseWriter, r *http.Request) {
 //	@Produce	json
 //	@Param		id				path		string			true	"diagnostic id"
 //	@Param		If-Match		header		string			true	"current version"
-//	@Param		body			body		DiagnosticInput	true	"diagnostic"
+//	@Param		body			body		DiagnosticUpdate	true	"diagnostic, and the DPE figures to erase"
 //	@Param		X-Owner-Scope	header		string			false	"owner scope"
 //	@Success	200				{object}	DiagnosticView
 //	@Failure	400,401,403,404,412,415,422,428	{object}	problem.Body
@@ -374,7 +374,7 @@ func (h Handler) UpdateDiagnostic(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var in DiagnosticInput
+	var in DiagnosticUpdate
 	if !httpx.Decode(w, r, &in) {
 		return
 	}
