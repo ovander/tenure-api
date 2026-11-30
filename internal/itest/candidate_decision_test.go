@@ -104,6 +104,12 @@ func TestCandidateDecision(t *testing.T) {
 		if d.Candidate.State != "rejected" || superCount(t, purgeDue, refused.ID) != 1 {
 			t.Errorf("rejected: %+v", d.Candidate)
 		}
+		// The event's after-state is the version stored (Graphify on #333,
+		// decision.go:174).
+		if superCount(t, `SELECT count(*) FROM audit_events e JOIN candidates c ON c.id::text = e.entity_id
+			WHERE e.action = 'candidate.reject' AND c.id = $1 AND (e.after->>'version')::int = c.version`, refused.ID) != 1 {
+			t.Error("the reject event does not hold the version stored")
+		}
 		if r := call(t, "POST", "/candidates/"+refused.ID+"/decision", req{tok: tok, body: map[string]any{"decision": "reject"}}); r.problemType(t) != "candidate/not-open" {
 			t.Errorf("decided twice: %d %s", r.Status, r.Body)
 		}
@@ -125,6 +131,12 @@ func TestCandidateDecision(t *testing.T) {
 		}
 		if superCount(t, purgeDue, chosen.ID) != 1 || superCount(t, purgeDue, other.ID) != 1 {
 			t.Error("purge days not set")
+		}
+		for _, c := range []struct{ action, id string }{{"candidate.choose", chosen.ID}, {"candidate.reject", other.ID}} {
+			if superCount(t, `SELECT count(*) FROM audit_events e JOIN candidates c ON c.id::text = e.entity_id
+				WHERE e.action = $1 AND c.id = $2 AND (e.after->>'version')::int = c.version`, c.action, c.id) != 1 {
+				t.Errorf("the %s event does not hold the version stored", c.action)
+			}
 		}
 		var l struct {
 			State          string   `json:"state"`
