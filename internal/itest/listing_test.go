@@ -131,17 +131,30 @@ func TestListing(t *testing.T) {
 			t.Errorf("exit photos %+v, want %s from %s (%s, %s)", v, exitPhoto, exit, room, item)
 		}
 		// Its image is the inventory's own signed link.
+		var link struct {
+			URL string `json:"url"`
+		}
 		if r := call(t, "GET", "/inventories/"+exit+"/photos/"+exitPhoto+"/content", req{tok: tok}); r.Status != 200 {
 			t.Errorf("the exit photo's link: %d %s", r.Status, r.Body)
+		} else if r.json(t, &link); !strings.Contains(link.URL, "X-Amz-Signature") {
+			t.Errorf("the exit photo's link is not a signed link: %q", link.URL)
 		}
 		// An asset without an exit inventory has none.
 		var bare idv
-		call(t, "POST", "/assets", req{tok: tok, body: map[string]any{"kind": "apartment", "address": "8 rue A, Lyon"}}).json(t, &bare)
+		if r := call(t, "POST", "/assets", req{tok: tok, body: map[string]any{"kind": "apartment", "address": "8 rue A, Lyon"}}); r.Status != 201 {
+			t.Fatalf("an asset without an exit inventory: %d %s", r.Status, r.Body)
+		} else {
+			r.json(t, &bare)
+		}
 		var none struct {
 			InventoryID *string           `json:"inventory_id"`
 			Photos      []json.RawMessage `json:"photos"`
 		}
-		call(t, "GET", "/assets/"+bare.ID+"/exit-photos", req{tok: tok}).json(t, &none)
+		if r := call(t, "GET", "/assets/"+bare.ID+"/exit-photos", req{tok: tok}); r.Status != 200 {
+			t.Fatalf("exit photos of an asset without an exit inventory: %d %s", r.Status, r.Body)
+		} else {
+			r.json(t, &none)
+		}
 		if none.InventoryID != nil || none.Photos == nil || len(none.Photos) != 0 {
 			t.Errorf("an asset without an exit inventory: %+v", none)
 		}
