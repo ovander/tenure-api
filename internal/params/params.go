@@ -679,6 +679,10 @@ type CandidateCategory struct {
 	Kinds []string `json:"kinds"`
 }
 
+// CandidateRoles are the roles of a person in a candidate file, each of
+// which candidate.documents must require categories of.
+var CandidateRoles = []string{"applicant", "guarantor"}
+
 // CandidateDocuments is what a candidate file may hold (Q-145): the
 // categories a document is filed under, and per person role (applicant,
 // guarantor) the categories a complete file needs.
@@ -698,8 +702,9 @@ func (c CandidateDocuments) Category(code string) (CandidateCategory, bool) {
 }
 
 // CandidateDocuments returns the candidate document rules in force on asOf;
-// every category is labelled, its code is unique, and every required one
-// exists.
+// every category is labelled, its code is unique, every role of
+// CandidateRoles and no other requires at least one category, and every
+// required one exists.
 func (s Set) CandidateDocuments(asOf period.Date) (CandidateDocuments, error) {
 	var r CandidateDocuments
 	if err := s.Decode(KeyCandidateDocuments, asOf, &r); err != nil {
@@ -717,6 +722,17 @@ func (s Set) CandidateDocuments(asOf period.Date) (CandidateDocuments, error) {
 			return r, fmt.Errorf("params: %s has category %q twice", KeyCandidateDocuments, c.Code)
 		}
 		codes[c.Code] = true
+	}
+	// Exactly the two roles of a file, each requiring something: a role
+	// misspelled or left out would drop its requirements, and a file would
+	// read as complete (fail closed).
+	if len(r.Required) != len(CandidateRoles) {
+		return r, fmt.Errorf("params: %s requires roles %v exactly", KeyCandidateDocuments, CandidateRoles)
+	}
+	for _, role := range CandidateRoles {
+		if len(r.Required[role]) == 0 {
+			return r, fmt.Errorf("params: %s requires no category of %s", KeyCandidateDocuments, role)
+		}
 	}
 	for role, codes := range r.Required {
 		for _, code := range codes {

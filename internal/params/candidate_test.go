@@ -24,3 +24,22 @@ func TestCandidateDocumentsRefusesDuplicateCodes(t *testing.T) {
 		t.Error("duplicate category code accepted")
 	}
 }
+
+// TestCandidateDocumentsRequiresEachRole: a role misspelled or missing in
+// required would drop that role's requirements and make a file read as
+// complete; the rules fail to load instead (Graphify on #329).
+func TestCandidateDocumentsRequiresEachRole(t *testing.T) {
+	cats := `"categories":[{"code":"identity","label":"Pièce d’identité"}]`
+	for name, req := range map[string]string{
+		"misspelled": `{"aplicant":["identity"],"guarantor":["identity"]}`,
+		"missing":    `{"applicant":["identity"]}`,
+		"empty":      `{"applicant":[],"guarantor":["identity"]}`,
+	} {
+		if _, err := candidateRules(t, `{`+cats+`,"required":`+req+`}`); err == nil {
+			t.Errorf("%s role accepted", name)
+		}
+	}
+	if _, err := candidateRules(t, `{`+cats+`,"required":{"applicant":["identity"],"guarantor":["identity"]}}`); err != nil {
+		t.Errorf("valid rules refused: %v", err)
+	}
+}
