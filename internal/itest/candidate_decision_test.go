@@ -129,8 +129,8 @@ func TestCandidateDecision(t *testing.T) {
 		if d.Candidate.State != "chosen" || leaseID == "" || len(d.Rejected) != 1 || d.Rejected[0] != other.ID {
 			t.Fatalf("decision: %+v", d)
 		}
-		if superCount(t, purgeDue, chosen.ID) != 1 || superCount(t, purgeDue, other.ID) != 1 {
-			t.Error("purge days not set")
+		if superCount(t, purgeDue, other.ID) != 1 {
+			t.Error("the rejected file's purge day is not set")
 		}
 		for _, c := range []struct{ action, id string }{{"candidate.choose", chosen.ID}, {"candidate.reject", other.ID}} {
 			if superCount(t, `SELECT count(*) FROM audit_events e JOIN candidates c ON c.id::text = e.entity_id
@@ -178,9 +178,32 @@ func TestCandidateDecision(t *testing.T) {
 		}
 	})
 
-	t.Run("activating the chosen lease moves the purge day later", func(t *testing.T) {
-		// The decision's purge day made earlier, as if decided long ago.
-		superExec(t, `UPDATE candidates SET decided_on = current_date - 400, purge_after = current_date - 300 WHERE id = $1`, chosen.ID)
+	t.Run("a chosen file is kept while its lease is a draft", func(t *testing.T) {
+		// Decided long ago, its lease still a draft: the owner's decision of
+		// 2026-11-30 keeps it until its lease's activation (Graphify on #333,
+		// decision.go:161). Whatever purge day the choice gave it moves back
+		// with the decision.
+		superExec(t, `UPDATE candidates SET decided_on = decided_on - 400, purge_after = purge_after - 400 WHERE id = $1`, chosen.ID)
+		// The job's own path (its due list, then PurgeInTx) in the jobs
+		// scope; the day's run itself is triggered below.
+		svc := candidate.Service{DB: env.apiDB, Params: params.Repository{}, Store: env.store, Now: time.Now,
+			NewID: func() uuid.UUID { return uuid.Must(uuid.NewV7()) }}
+		if err := env.jobsDB.InScope(context.Background(), db.Scope{OwnerID: uuid.MustParse(owner.ID), Role: "job"}, func(ctx context.Context) error {
+			ids, err := svc.Repo.Due(ctx, time.Now())
+			if err != nil {
+				return err
+			}
+			_, err = svc.PurgeInTx(ctx, ids, period.FromTime(time.Now()), "system:job")
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if superCount(t, `SELECT count(*) FROM candidates WHERE id = $1 AND purged_at IS NULL AND purge_after IS NULL`, chosen.ID) != 1 {
+			t.Error("a chosen file whose lease is a draft was given a purge day or erased")
+		}
+	})
+
+	t.Run("activating the chosen lease sets the purge day", func(t *testing.T) {
 		readyToActivate(t, tok, leaseID)
 		if r := call(t, "POST", "/leases/"+leaseID+"/transitions", req{tok: tok, body: map[string]any{"action": "activate"}}); r.Status != 200 {
 			t.Fatalf("activate: %d %s", r.Status, r.Body)

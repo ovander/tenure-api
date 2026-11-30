@@ -85,8 +85,9 @@ type DecisionView struct {
 // it and sets its purge day, candidate.retention_months later. Choose also
 // rejects the asset's other open files, creates the applicants as tenants
 // and a draft lease of the asset with them, prefilled from the listing (or
-// the file's rent), and links the file to it; its purge day is set the same
-// way and moved later when the lease is activated. The guarantors stay on
+// the file's rent), and links the file to it; it gets no purge day while
+// the lease is a draft, and candidate.retention_months after the lease's
+// activation. The guarantors stay on
 // the file: a surety needs an address a file does not hold, so the owner
 // adds it on the lease.
 func (s Service) Decide(ctx context.Context, p *auth.Principal, requestID string, id uuid.UUID, in DecisionInput) (DecisionView, error) {
@@ -160,7 +161,10 @@ func (s Service) Decide(ctx context.Context, p *auth.Principal, requestID string
 			out.Rejected = append(out.Rejected, o.ID)
 		}
 		before := file
-		file.State, file.DecidedOn, file.LeaseID, file.PurgeAfter = StateChosen, &decided, &leaseID, &purge
+		// A chosen file has no purge day until its lease is activated: it
+		// is kept while the lease is a draft (owner, 2026-11-30), and gets
+		// candidate.retention_months after the activation (LeaseActivated).
+		file.State, file.DecidedOn, file.LeaseID, file.PurgeAfter = StateChosen, &decided, &leaseID, nil
 		file.UpdatedAt, file.UpdatedBy = now, p.Sub
 		if err := s.Repo.Decide(ctx, file); err != nil {
 			return err
@@ -171,7 +175,7 @@ func (s Service) Decide(ctx context.Context, p *auth.Principal, requestID string
 			return err
 		}
 		after := trace(file)
-		after["lease_id"], after["decided_on"], after["purge_after"], after["rejected"] = leaseID, today, PurgeAfter(today, int(months)), out.Rejected
+		after["lease_id"], after["decided_on"], after["rejected"] = leaseID, today, out.Rejected
 		return audit.Record(ctx, "candidate.choose", audit.Entity{Type: "candidate", ID: id.String()}, trace(before), after)
 	})
 	return out, err
@@ -256,9 +260,9 @@ func (s Service) choose(ctx context.Context, owner uuid.UUID, by string, file fi
 	return v.ID, nil
 }
 
-// LeaseActivated moves the purge day of the file chosen into a lease being
-// activated to candidate.retention_months after the activation, when that
-// is later (lease.ActivationHook, Q-145). It runs in the activation's
+// LeaseActivated sets the purge day of the file chosen into a lease being
+// activated to candidate.retention_months after the activation, or keeps a
+// later one (lease.ActivationHook, Q-145). It runs in the activation's
 // transaction.
 func (s Service) LeaseActivated(ctx context.Context, leaseID uuid.UUID, on period.Date, by string) error {
 	files, err := s.Repo.ChosenFor(ctx, leaseID)
