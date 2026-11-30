@@ -14,9 +14,11 @@ import (
 	"github.com/ovander/tenure-api/internal/db"
 	"github.com/ovander/tenure-api/internal/document"
 	"github.com/ovander/tenure-api/internal/invariant"
+	"github.com/ovander/tenure-api/internal/lease"
 	"github.com/ovander/tenure-api/internal/money"
 	"github.com/ovander/tenure-api/internal/params"
 	"github.com/ovander/tenure-api/internal/period"
+	"github.com/ovander/tenure-api/internal/portfolio"
 	"github.com/ovander/tenure-api/internal/problem"
 )
 
@@ -76,8 +78,11 @@ type Service struct {
 	Params  params.Repository
 	Store   document.Store
 	Scanner document.Scanner
-	Now     func() time.Time
-	NewID   func() uuid.UUID
+	// Portfolio and Lease create a chosen file's tenants and draft lease.
+	Portfolio portfolio.Service
+	Lease     lease.Service
+	Now       func() time.Time
+	NewID     func() uuid.UUID
 }
 
 func (s Service) now() time.Time { return s.Now().UTC().Truncate(time.Microsecond) }

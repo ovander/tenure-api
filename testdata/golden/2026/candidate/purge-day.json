@@ -1,0 +1,66 @@
+{
+  "case": "purge-day",
+  "description": "The day a file's personal data is purged: candidate.retention_months after the decision, clamped to the month's end, and moved later, never earlier, by the chosen lease's activation (Q-145). Dates are synthetic.",
+  "steps": [
+    {
+      "name": "rejected-mid-month",
+      "as_of": "2026-03-15",
+      "people": [],
+      "rent_cents": null,
+      "decided_on": "2026-03-15"
+    },
+    {
+      "name": "rejected-month-end",
+      "as_of": "2026-11-30",
+      "people": [],
+      "rent_cents": null,
+      "decided_on": "2026-11-30"
+    },
+    {
+      "name": "chosen-activated-later",
+      "as_of": "2026-11-30",
+      "people": [],
+      "rent_cents": null,
+      "decided_on": "2026-11-30",
+      "activated_on": "2027-01-10"
+    },
+    {
+      "name": "chosen-activated-same-day",
+      "as_of": "2026-11-30",
+      "people": [],
+      "rent_cents": null,
+      "decided_on": "2026-11-30",
+      "activated_on": "2026-11-30"
+    }
+  ],
+  "expected": {
+    "chosen-activated-later": {
+      "assessment": {
+        "people": [],
+        "complete": false
+      },
+      "purge_after": "2027-04-10"
+    },
+    "chosen-activated-same-day": {
+      "assessment": {
+        "people": [],
+        "complete": false
+      },
+      "purge_after": "2027-02-28"
+    },
+    "rejected-mid-month": {
+      "assessment": {
+        "people": [],
+        "complete": false
+      },
+      "purge_after": "2026-06-15"
+    },
+    "rejected-month-end": {
+      "assessment": {
+        "people": [],
+        "complete": false
+      },
+      "purge_after": "2027-02-28"
+    }
+  }
+}

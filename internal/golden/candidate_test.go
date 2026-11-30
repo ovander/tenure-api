@@ -11,6 +11,7 @@ import (
 
 	"github.com/ovander/tenure-api/internal/candidate"
 	"github.com/ovander/tenure-api/internal/money"
+	"github.com/ovander/tenure-api/internal/params"
 	"github.com/ovander/tenure-api/internal/period"
 )
 
@@ -23,6 +24,11 @@ type candidateStep struct {
 	AsOf      period.Date             `json:"as_of"`
 	People    []candidate.PersonFacts `json:"people"`
 	RentCents *money.Cents            `json:"rent_cents"`
+	// DecidedOn and ActivatedOn, when set, add the file's purge day: its
+	// decision plus candidate.retention_months, moved later by its lease's
+	// activation (candidate.PurgeAfter, candidate.LaterOf).
+	DecidedOn   *period.Date `json:"decided_on,omitempty"`
+	ActivatedOn *period.Date `json:"activated_on,omitempty"`
 }
 
 type candidateCase struct {
@@ -66,7 +72,19 @@ func TestCandidateGolden(t *testing.T) {
 					out[s.Name] = map[string]string{"error": err.Error()}
 					continue
 				}
-				out[s.Name] = a
+				if s.DecidedOn == nil {
+					out[s.Name] = a
+					continue
+				}
+				months, err := ps.Int64(params.KeyCandidateRetention, *s.DecidedOn)
+				if err != nil {
+					t.Fatal(err)
+				}
+				purge := candidate.PurgeAfter(*s.DecidedOn, int(months))
+				if s.ActivatedOn != nil {
+					purge = candidate.LaterOf(purge, candidate.PurgeAfter(*s.ActivatedOn, int(months)))
+				}
+				out[s.Name] = map[string]any{"assessment": a, "purge_after": purge}
 			}
 			got, err := json.MarshalIndent(out, "  ", "  ")
 			if err != nil {

@@ -63,6 +63,7 @@ PUT /candidate-people/{id}
 DELETE /candidate-people/{id}
 POST /candidate-people/{id}/documents
 DELETE /candidate-documents/{id}
+POST /candidates/{id}/decision +
 POST /inventories/{id}/completions
 PUT /completions/{id} +
 POST /vetuste-grids

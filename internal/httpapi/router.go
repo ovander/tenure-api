@@ -207,6 +207,7 @@ func Routes(d Deps) []Route {
 		{"POST", "/candidate-people/{id}/documents", GuardScopeOwnerW, false, h(d.Candidate.AddDocument)},
 		{"GET", "/candidate-documents/{id}/content", GuardScopeOwnerW, false, h(d.Candidate.DocumentContent)},
 		{"DELETE", "/candidate-documents/{id}", GuardScopeOwnerW, false, h(d.Candidate.RemoveDocument)},
+		{"POST", "/candidates/{id}/decision", GuardScopeOwnerW, false, h(d.Candidate.Decide)},
 		{"POST", "/listings/{id}/issue", GuardScopeOwnerW, false, h(d.Listing.IssueListing)},
 		{"GET", "/listings/{id}/export", GuardScopeOwnerW, false, h(d.Listing.ExportListing)},
 		{"POST", "/inventories/{id}/photos", GuardScopeOwnerW, false, h(d.Inventory.UploadPhoto)},
