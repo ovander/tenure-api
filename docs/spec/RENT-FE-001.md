@@ -52,6 +52,7 @@ Fourteen screens cover phase 1; later phases add screens under the same hubs rat
 | S18 | Dashboard | Yield, vacancy, aging, cash (RENT-SPEC-016) | — | 3 |
 | S19 | Maintenance | Incidents and works orders (RENT-SPEC-015) | — | 3 |
 | S21 | Asset photos and listing | Under the asset hub: the gallery (upload, caption, order, cover, remove) and the listing (draft, its checks named one by one, « Émettre l'annonce », the AN PDF, « Exporter » text and photos); the vacant asset's « Prochaine étape » shows the reletting steps (RENT-SPEC-023, Q-144) | Upload photo, edit listing, issue, export | 2 |
+| S22 | Candidate files | Under the asset hub, « Candidats »: the files of the asset, answering its issued listing or none; per file its people (applicants, guarantors) and declared income, their documents filed by category of `candidate.documents` with what each still lacks, the ratio of income to rent including charges as a multiple with and without the guarantors, never a verdict; « Refuser », « Retenir » into a draft lease with the terms the listing does not hold, « Effacer le dossier » at once; not for an accountant (RENT-SPEC-023 slice 2, Q-145) | Create file, add person, file document, reject, choose, erase | 2 |
 | S20 | Tenant portal | Separate shell: documents, payments, requests (RENT-SPEC-017) | — | 4 |
 
 ## 4. Key flows (phase 1)
@@ -248,6 +249,7 @@ The app is a Vue 3 + TypeScript 6 single-page PWA built with Vite 8 in its own r
 | 2026-11-01 | 1.0 | FE-OD-01 to 03 decided (tabs, inline pdf.js viewer, tablet-only in phase 1); baseline for the phase 1 implementation plan |
 | 2026-11-01 | 1.1 | Login through tenure's Backend-for-Frontend: no OIDC client or token in the app, session cookie and CSRF token |
 | 2026-11-05 | 1.2 | Phase 2 CSP: `img-src` adds `blob:` and the bucket host for inventory photos (RENT-INV-001, INV-OD-12) |
+| 2026-11-30 | 1.10 | S22 candidate files under the asset hub (RENT-SPEC-023 slice 2, Q-145) |
 | 2026-11-29 | 1.9 | S21 asset photos and listing, the reletting steps on a vacant asset (RENT-SPEC-023, Q-144) |
 | 2026-11-29 | 1.8 | The deposit's receipt (Q-143): S07 « Encaisser le dépôt », the deposit received shown apart from the lease's amount, cockpit `deposit_not_received` |
 | 2026-11-29 | 1.7 | Overdue rent grouped by lease in the cockpit, and shown on the asset's next steps (Q-142) |
