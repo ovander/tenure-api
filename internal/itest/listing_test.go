@@ -3,6 +3,7 @@
 package itest
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 const (
 	subListing  = "9988" // owner of the listing scenario (RENT-SPEC-023 slice 1, Q-144)
 	subListingX = "9989" // another owner, who sees none of it
+	subListingA = "9900" // the owner's accountant, refused the exit photos (#320)
 )
 
 type listingProblem struct {
@@ -106,6 +108,54 @@ func TestListing(t *testing.T) {
 		t.Fatalf("no listing yet: %d", r.Status)
 	}
 	var draft listingView
+	t.Run("the exit photos a listing may show are listed with where they were taken (#320)", func(t *testing.T) {
+		var room, item string
+		if err := env.super.QueryRow(`SELECT room_label, label FROM inventory_items WHERE id = $1`, first).Scan(&room, &item); err != nil {
+			t.Fatal(err)
+		}
+		var v struct {
+			InventoryID string `json:"inventory_id"`
+			DoneOn      string `json:"done_on"`
+			Photos      []struct {
+				PhotoID string `json:"photo_id"`
+				Room    string `json:"room"`
+				Item    string `json:"item"`
+			} `json:"photos"`
+		}
+		if r := call(t, "GET", "/assets/"+asset+"/exit-photos", req{tok: tok}); r.Status != 200 {
+			t.Fatalf("exit photos: %d %s", r.Status, r.Body)
+		} else {
+			r.json(t, &v)
+		}
+		if v.InventoryID != exit || v.DoneOn == "" || len(v.Photos) != 1 || v.Photos[0].PhotoID != exitPhoto || v.Photos[0].Room != room || v.Photos[0].Item != item {
+			t.Errorf("exit photos %+v, want %s from %s (%s, %s)", v, exitPhoto, exit, room, item)
+		}
+		// Its image is the inventory's own signed link.
+		if r := call(t, "GET", "/inventories/"+exit+"/photos/"+exitPhoto+"/content", req{tok: tok}); r.Status != 200 {
+			t.Errorf("the exit photo's link: %d %s", r.Status, r.Body)
+		}
+		// An asset without an exit inventory has none.
+		var bare idv
+		call(t, "POST", "/assets", req{tok: tok, body: map[string]any{"kind": "apartment", "address": "8 rue A, Lyon"}}).json(t, &bare)
+		var none struct {
+			InventoryID *string           `json:"inventory_id"`
+			Photos      []json.RawMessage `json:"photos"`
+		}
+		call(t, "GET", "/assets/"+bare.ID+"/exit-photos", req{tok: tok}).json(t, &none)
+		if none.InventoryID != nil || none.Photos == nil || len(none.Photos) != 0 {
+			t.Errorf("an asset without an exit inventory: %+v", none)
+		}
+		// Neither the accountant nor another owner.
+		superExec(t, `INSERT INTO owner_grants (id, owner_id, grantee_sub, role, granted_at, created_by, updated_at, updated_by)
+			VALUES ($1, $2, $3, 'accountant', now(), 'itest', now(), 'itest')`, uuid.Must(uuid.NewV7()), owner.ID, subListingA)
+		if r := call(t, "GET", "/assets/"+asset+"/exit-photos", req{tok: token(t, subListingA), scope: owner.ID}); r.Status != 403 {
+			t.Errorf("the accountant reads the exit photos: %d", r.Status)
+		}
+		if r := call(t, "GET", "/assets/"+asset+"/exit-photos", req{tok: tokX}); r.Status != 404 {
+			t.Errorf("another owner reads the exit photos: %d", r.Status)
+		}
+	})
+
 	t.Run("a draft is prefilled from the asset, its last lease and its gallery", func(t *testing.T) {
 		audited(t, seen, "POST /assets/{id}/listing", 201, func() resp { return call(t, "POST", path, req{tok: tok}) }).json(t, &draft)
 		if draft.State != "draft" || draft.RentCents != 70000 || draft.ChargesCents != 5000 || draft.ChargesMode != "provision" ||

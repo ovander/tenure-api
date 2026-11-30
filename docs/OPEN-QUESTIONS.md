@@ -2592,6 +2592,11 @@ Readings taken issuing and exporting (slice 1b-ii, #308), the conservative way:
   lease-bound: no retention clock at issue, and the clock starts when the lease that closed it
   ends (Q-68). A listing never followed by a lease keeps its PDF until then.
 
+The exit inventory photos are listed (#320): `GET /assets/{id}/exit-photos` gives the last
+signed or issued exit inventory and its photos of the asset's own rooms, with the room and the
+item, exactly the ones `PUT /listings/{id}` accepts (one query serves both). The accountant is
+refused, as for the gallery.
+
 Readings taken for the reletting steps (slice 1c, #310), the conservative way:
 - **When they show.** On an asset no running lease covers (not under notice either: a lease in
   notice still runs) and that has no draft lease. Once a draft lease exists, the lease's own steps

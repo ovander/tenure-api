@@ -362,25 +362,52 @@ func (Repository) LastLeaseTerms(ctx context.Context, asset uuid.UUID) (Previous
 	return rows[0], true, nil
 }
 
-// ExitPhotos returns the photos of the asset's own rooms in its latest
-// signed or issued exit inventory: the ones a listing may show beside the
-// gallery.
-func (Repository) ExitPhotos(ctx context.Context, asset uuid.UUID) ([]uuid.UUID, error) {
+// exitPhotoRow is a photo of an asset's own rooms in its latest signed or
+// issued exit inventory, with where it was taken.
+type exitPhotoRow struct {
+	InventoryID uuid.UUID `gorm:"column:inventory_id"`
+	DoneOn      time.Time `gorm:"column:done_on"`
+	PhotoID     uuid.UUID `gorm:"column:photo_id"`
+	Room        string    `gorm:"column:room"`
+	Item        string    `gorm:"column:item"`
+}
+
+// exitPhotoRows returns the photos of the asset's own rooms in its latest
+// signed or issued exit inventory, by item and then as taken: the ones a
+// listing may show beside the gallery.
+func (Repository) exitPhotoRows(ctx context.Context, asset uuid.UUID) ([]exitPhotoRow, error) {
 	t, err := db.Tx(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var ids []uuid.UUID
+	var rows []exitPhotoRow
 	err = t.Raw(`WITH last_exit AS (
-			SELECT i.id FROM inventories i JOIN lease_assets la ON la.lease_id = i.lease_id
+			SELECT i.id, i.done_on FROM inventories i JOIN lease_assets la ON la.lease_id = i.lease_id
 			WHERE la.asset_id = ? AND i.kind = 'exit' AND i.state IN ('signed', 'issued')
 			ORDER BY i.done_on DESC, i.id DESC LIMIT 1)
-		SELECT p.id FROM inventory_photos p
+		SELECT e.id AS inventory_id, e.done_on, p.id AS photo_id, it.room_label AS room, it.label AS item
+		FROM last_exit e
+		JOIN inventory_photos p ON p.inventory_id = e.id
 		JOIN inventory_items it ON it.id = p.item_id
 		JOIN asset_rooms r ON r.id = it.room_id
-		WHERE p.inventory_id = (SELECT id FROM last_exit) AND r.asset_id = ?
-		ORDER BY it.position, p.created_at, p.id`, asset, asset).Scan(&ids).Error
-	return ids, err
+		WHERE r.asset_id = ?
+		ORDER BY it.position, p.created_at, p.id`, asset, asset).Scan(&rows).Error
+	return rows, err
+}
+
+// ExitPhotos returns the ids of the photos a listing may show from the
+// asset's last exit inventory (exitPhotoRows): what GET
+// /assets/{id}/exit-photos offers is what a listing accepts.
+func (r Repository) ExitPhotos(ctx context.Context, asset uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := r.exitPhotoRows(ctx, asset)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uuid.UUID, 0, len(rows))
+	for _, x := range rows {
+		ids = append(ids, x.PhotoID)
+	}
+	return ids, nil
 }
 
 // DropFromDrafts takes a removed gallery photo out of the asset's draft

@@ -119,6 +119,62 @@ func (s Service) Gallery(ctx context.Context, p *auth.Principal, requestID strin
 	return out, err
 }
 
+// ExitPhoto is a photo of the asset's last exit inventory a listing may show:
+// its image is GET /inventories/{inventory_id}/photos/{photo_id}/content.
+type ExitPhoto struct {
+	PhotoID uuid.UUID `json:"photo_id"`
+	// Room and Item are where it was taken, as the inventory names them.
+	Room string `json:"room"`
+	Item string `json:"item"`
+}
+
+// ExitPhotosView is the exit inventory a listing may take photos from, and
+// those photos; without a signed or issued exit inventory, no photo.
+type ExitPhotosView struct {
+	InventoryID *uuid.UUID   `json:"inventory_id,omitempty"`
+	DoneOn      *period.Date `json:"done_on,omitempty" swaggertype:"string" format:"date"`
+	Photos      []ExitPhoto  `json:"photos"`
+}
+
+// ExitPhotos returns the photos of the asset's last signed or issued exit
+// inventory that a listing may show beside the gallery (Q-144, #320).
+func (s Service) ExitPhotos(ctx context.Context, p *auth.Principal, requestID string, asset uuid.UUID) (ExitPhotosView, error) {
+	sc, err := scoped(p, requestID)
+	if err != nil {
+		return ExitPhotosView{}, err
+	}
+	out := ExitPhotosView{Photos: []ExitPhoto{}}
+	err = s.DB.InScope(ctx, sc, func(ctx context.Context) error {
+		ok, err := s.Repo.AssetExists(ctx, asset)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return invariant.ErrNotFound
+		}
+		rows, err := s.Repo.exitPhotoRows(ctx, asset)
+		if err != nil {
+			return err
+		}
+		out = exitPhotosView(rows)
+		return nil
+	})
+	return out, err
+}
+
+// exitPhotosView shapes the rows of one exit inventory.
+func exitPhotosView(rows []exitPhotoRow) ExitPhotosView {
+	out := ExitPhotosView{Photos: make([]ExitPhoto, 0, len(rows))}
+	for i, r := range rows {
+		if i == 0 {
+			id, on := r.InventoryID, period.FromTime(r.DoneOn)
+			out.InventoryID, out.DoneOn = &id, &on
+		}
+		out.Photos = append(out.Photos, ExitPhoto{PhotoID: r.PhotoID, Room: r.Room, Item: r.Item})
+	}
+	return out
+}
+
 // UploadPhoto adds a photo to an asset's gallery through the inventory
 // photo pipeline (quarantine, antivirus failing closed, metadata stripped)
 // and archives it under compliance lock at

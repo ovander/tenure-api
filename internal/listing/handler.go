@@ -49,6 +49,31 @@ func (h Handler) Gallery(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, v)
 }
 
+// ExitPhotos godoc
+//
+//	@Summary		List the exit inventory photos a listing may show
+//	@Description	The asset's last signed or issued exit inventory and its photos of the asset's own rooms, by item, with the room and the item they were taken in: the ones PUT /listings/{id} accepts with source inventory. Each image is GET /inventories/{inventory_id}/photos/{photo_id}/content. No exit inventory: no photo. Not for an accountant (RENT-SPEC-023, Q-144).
+//	@Tags			listing
+//	@Produce		json
+//	@Param			id				path		string	true	"asset id"
+//	@Param			X-Owner-Scope	header		string	false	"owner scope"
+//	@Success		200				{object}	ExitPhotosView
+//	@Failure		401,403,404		{object}	problem.Body
+//	@Security		BearerAuth
+//	@Router			/assets/{id}/exit-photos [get]
+func (h Handler) ExitPhotos(w http.ResponseWriter, r *http.Request) {
+	id, ok := httpx.UUIDParam(w, r, chi.URLParam(r, "id"))
+	if !ok {
+		return
+	}
+	v, err := h.Service.ExitPhotos(r.Context(), caller(r), httpx.RequestID(r), id)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, v)
+}
+
 // UploadPhoto godoc
 //
 //	@Summary		Add a photo to an asset's gallery

@@ -922,6 +922,64 @@
                 }
             }
         },
+        "/assets/{id}/exit-photos": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The asset's last signed or issued exit inventory and its photos of the asset's own rooms, by item, with the room and the item they were taken in: the ones PUT /listings/{id} accepts with source inventory. Each image is GET /inventories/{inventory_id}/photos/{photo_id}/content. No exit inventory: no photo. Not for an accountant (RENT-SPEC-023, Q-144).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "listing"
+                ],
+                "summary": "List the exit inventory photos a listing may show",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "asset id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "owner scope",
+                        "name": "X-Owner-Scope",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/listing.ExitPhotosView"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/problem.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/problem.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/problem.Body"
+                        }
+                    }
+                }
+            }
+        },
         "/assets/{id}/fixed-assets": {
             "get": {
                 "security": [
@@ -21084,6 +21142,39 @@
                 },
                 "title": {
                     "type": "string"
+                }
+            }
+        },
+        "listing.ExitPhoto": {
+            "type": "object",
+            "properties": {
+                "item": {
+                    "type": "string"
+                },
+                "photo_id": {
+                    "type": "string"
+                },
+                "room": {
+                    "description": "Room and Item are where it was taken, as the inventory names them.",
+                    "type": "string"
+                }
+            }
+        },
+        "listing.ExitPhotosView": {
+            "type": "object",
+            "properties": {
+                "done_on": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "inventory_id": {
+                    "type": "string"
+                },
+                "photos": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/listing.ExitPhoto"
+                    }
                 }
             }
         },
