@@ -698,7 +698,8 @@ func (c CandidateDocuments) Category(code string) (CandidateCategory, bool) {
 }
 
 // CandidateDocuments returns the candidate document rules in force on asOf;
-// every category is labelled and every required one exists.
+// every category is labelled, its code is unique, and every required one
+// exists.
 func (s Set) CandidateDocuments(asOf period.Date) (CandidateDocuments, error) {
 	var r CandidateDocuments
 	if err := s.Decode(KeyCandidateDocuments, asOf, &r); err != nil {
@@ -707,10 +708,15 @@ func (s Set) CandidateDocuments(asOf period.Date) (CandidateDocuments, error) {
 	if len(r.Categories) == 0 {
 		return r, fmt.Errorf("params: %s has no category", KeyCandidateDocuments)
 	}
+	codes := map[string]bool{}
 	for _, c := range r.Categories {
 		if c.Code == "" || c.Label == "" {
 			return r, fmt.Errorf("params: %s has a category without code or label", KeyCandidateDocuments)
 		}
+		if codes[c.Code] {
+			return r, fmt.Errorf("params: %s has category %q twice", KeyCandidateDocuments, c.Code)
+		}
+		codes[c.Code] = true
 	}
 	for role, codes := range r.Required {
 		for _, code := range codes {
