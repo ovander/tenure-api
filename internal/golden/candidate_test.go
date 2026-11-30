@@ -73,6 +73,9 @@ func TestCandidateGolden(t *testing.T) {
 					continue
 				}
 				if s.DecidedOn == nil {
+					if s.ActivatedOn != nil {
+						t.Fatalf("%s: activated_on needs decided_on, the purge day starts at the decision", s.Name)
+					}
 					out[s.Name] = a
 					continue
 				}
