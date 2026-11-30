@@ -2612,16 +2612,21 @@ Readings taken for the reletting steps (slice 1c, #310), the conservative way:
   them.
 
 **Q-145 Candidate files (RENT-SPEC-023 slice 2) — Open (owner's decisions 2026-11-30; #326).**
-RENT-SPEC-009's candidate file, linked to the asset's listing.
+RENT-SPEC-009's candidate file, on the asset, answering its listing or none.
 
 Decided by the owner:
-1. A candidate's documents are stored outside the archive, which is locked for ten years: in a
-   bucket without object lock (`TENURE_S3_CANDIDATE_BUCKET`), so they can be deleted on time.
+1. A candidate's documents are stored outside the archive, which is locked for ten years, so
+   they can be deleted on time. Amended 2026-11-30 (« on continue de tester avec le setup
+   existant »): no new bucket. The archive's bucket has no default retention (`/readyz` refuses
+   one) and Tenure locks each archived object itself; a candidate's documents go in it under
+   `<owner>/candidates/`, a prefix never locked, and every version of each is deleted.
 2. The owner files each candidate and its documents. A candidate has no access to Tenure: no
    account, no link; identity stays Socrate only.
 3. The rent-to-income ratio is shown, with no threshold and no verdict: scoring is the owner's.
 4. The chosen candidate's documents are deleted `candidate.retention_months` after the lease is
    activated, as a rejected candidate's are after the decision.
+5. Candidates can be added without a listing (2026-11-30, « les candidats peuvent être ajoutés
+   sans annonce »): a file belongs to the asset and its listing is optional.
 
 Provisional readings, the conservative way, to be checked on Légifrance and with the CNIL's
 référentiel before phase 2's gate. Each value lives in `legal_params` (`candidate`), dated with
@@ -2632,21 +2637,34 @@ its `source_url`:
   (`candidate/category-unknown`). A file is complete when each person has a document in each
   category `required` names.
 - **Ratio.** The applicants' declared monthly income, then with the guarantors', divided by the
-  listing's rent including charges, as basis points. Shown only; a listing without rent shows no
-  ratio. Income is the owner's entry from the documents, never read from them.
+  rent including charges, as basis points rounded down (never overstating a candidate's means):
+  the listing's, or for a file without a listing the rent and charges the file states (a file
+  with a listing cannot state its own). Shown only; no rent, no applicant, or an income it adds
+  up not entered: no ratio. Income is the owner's entry from the documents, never read from them.
+- **Documents kept as filed.** A PDF is kept as it is: Tenure does not rewrite a PDF, so its own
+  metadata stays with it until the file is deleted. A JPEG or PNG goes through the inventory
+  photo pipeline (upright, every metadata stripped, re-encoded as JPEG). Any other type is
+  refused (`candidate/type-not-allowed`). An infected upload is recorded as
+  `candidate.document.reject` with ids, the category, the size and the signature only.
+- **Backups.** The database backups hold a candidate's people as long as a backup is kept; the
+  documents themselves are not in them (the bucket is not backed up by Tenure).
+- **Who reads.** The owner and a co-owner or manager; never an accountant, in the service and in
+  RLS (the read policies exclude the role).
 - **Retention.** A rejected candidate's documents, people and label are deleted 3 months after
   the decision; the dated trace keeps only the file's id, listing, state and dates. The chosen
   candidate's applicants become the draft lease's tenants and its guarantors the lease's
   guarantors (the lease keeps them under its own rules); the file's documents are deleted 3
   months after the lease's activation, or 3 months after the decision if the draft is deleted.
   The owner may erase a file at once (`DELETE /candidates/{id}`), for example at the candidate's
-  request.
+  request: every version of its documents goes first, then its documents, people, label and rent;
+  the row stays as the trace, state `deleted` for an open file (a decided file keeps its state).
 - **Audit.** The audit trail cannot be erased, so a candidate's events hold ids, states,
   categories and dates, never a name, contact, income or document.
-- **Choice.** Choosing a candidate rejects the listing's other open candidates, creates a draft
-  lease of the asset prefilled from the listing (rent, charges and their mode, deposit, furnished,
-  available-from as the start), with the applicants as tenants. A listing still in draft cannot
-  receive candidates: it must be issued first.
+- **Choice.** Choosing a candidate rejects the asset's other open candidates, creates a draft
+  lease of the asset prefilled from the listing when the file has one (rent, charges and their
+  mode, deposit, furnished, available-from as the start), else from the file's rent and charges,
+  with the applicants as tenants. A listing still in draft cannot receive candidates: a file
+  answers an issued listing of its asset, or none.
 
-Slices: 2a this plan (#326); 2b the files, people, documents, completeness and ratio (API); 2c
+Slices: 2a this plan (#326); 2b the files, people, documents, completeness and ratio (API, #328); 2c
 the decision into a draft lease and `candidates.purge` (API); 2d the screens (tenure-web).

@@ -76,6 +76,12 @@ const (
 	// KeyListing is what an asset's listing must show (RENT-SPEC-023,
 	// Q-144).
 	KeyListing = "listing"
+	// KeyCandidateDocuments is what a landlord may ask of a candidate and
+	// their guarantor, by category, and what a complete file holds; and
+	// KeyCandidateRetention the months a candidate's data outlives the
+	// decision (RENT-SPEC-023, Q-145).
+	KeyCandidateDocuments = "candidate.documents"
+	KeyCandidateRetention = "candidate.retention_months"
 	// KeyBankMatching is how bank credits are matched to rent (Q-124).
 	KeyBankMatching = "bank.matching"
 	// KeyBankCharges is how bank debits are matched to charges (Q-125).
@@ -660,6 +666,58 @@ func (s Set) Listing(asOf period.Date) (Listing, error) {
 	}
 	if r.ExcessiveWording == "" {
 		return r, fmt.Errorf("params: %s has no excessive_wording", KeyListing)
+	}
+	return r, nil
+}
+
+// CandidateCategory is a category of documents a landlord may ask of a
+// candidate (décret 2015-1437): its code, its French label and the kinds of
+// document it takes.
+type CandidateCategory struct {
+	Code  string   `json:"code"`
+	Label string   `json:"label"`
+	Kinds []string `json:"kinds"`
+}
+
+// CandidateDocuments is what a candidate file may hold (Q-145): the
+// categories a document is filed under, and per person role (applicant,
+// guarantor) the categories a complete file needs.
+type CandidateDocuments struct {
+	Categories []CandidateCategory `json:"categories"`
+	Required   map[string][]string `json:"required"`
+}
+
+// Category returns the category of code, and whether there is one.
+func (c CandidateDocuments) Category(code string) (CandidateCategory, bool) {
+	for _, k := range c.Categories {
+		if k.Code == code {
+			return k, true
+		}
+	}
+	return CandidateCategory{}, false
+}
+
+// CandidateDocuments returns the candidate document rules in force on asOf;
+// every category is labelled and every required one exists.
+func (s Set) CandidateDocuments(asOf period.Date) (CandidateDocuments, error) {
+	var r CandidateDocuments
+	if err := s.Decode(KeyCandidateDocuments, asOf, &r); err != nil {
+		return r, err
+	}
+	if len(r.Categories) == 0 {
+		return r, fmt.Errorf("params: %s has no category", KeyCandidateDocuments)
+	}
+	for _, c := range r.Categories {
+		if c.Code == "" || c.Label == "" {
+			return r, fmt.Errorf("params: %s has a category without code or label", KeyCandidateDocuments)
+		}
+	}
+	for role, codes := range r.Required {
+		for _, code := range codes {
+			if _, ok := r.Category(code); !ok {
+				return r, fmt.Errorf("params: %s requires unknown category %q of %s", KeyCandidateDocuments, code, role)
+			}
+		}
 	}
 	return r, nil
 }

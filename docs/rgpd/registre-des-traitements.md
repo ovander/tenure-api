@@ -29,6 +29,17 @@ Seule l’empreinte du fichier reçu est gardée, dans le journal d’audit. Ell
 sans modification possible, conservées comme l’état des lieux (10 ans après la fin du bail) et
 consultées par un lien temporaire dont chaque émission est journalisée.
 
+**Dossiers des candidats (RENT-SPEC-023, Q-145).** Le propriétaire saisit lui-même chaque
+candidat, ses garants, leurs revenus mensuels déclarés et leurs pièces, rangées sous les seules
+catégories du décret n° 2015-1437 (toute autre pièce est refusée) ; le candidat n’a aucun accès à
+Tenure. Les pièces passent par l’antivirus ; une image est nettoyée de ses métadonnées et
+réencodée, un PDF est conservé tel quel. Elles ne sont **pas** archivées : stockées sans
+verrouillage, elles sont supprimées (toutes leurs versions) à la demande du propriétaire ou trois
+mois après la décision (ou après la prise d’effet du bail du candidat retenu). Seule reste une
+trace datée du dossier, sans nom, coordonnées, revenu ni pièce. Le journal d’audit ne contient
+aucune de ces données. Le comptable n’y a aucun accès. Tenure affiche le rapport des revenus au
+loyer charges comprises, sans seuil ni avis : le choix reste celui du propriétaire.
+
 ## 2. Quittancement, paiements, régularisation des charges
 
 | Rubrique | Contenu |

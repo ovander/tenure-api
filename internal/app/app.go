@@ -19,6 +19,7 @@ import (
 	"github.com/ovander/tenure-api/internal/bic"
 	"github.com/ovander/tenure-api/internal/billing"
 	"github.com/ovander/tenure-api/internal/calendar"
+	"github.com/ovander/tenure-api/internal/candidate"
 	"github.com/ovander/tenure-api/internal/charge"
 	"github.com/ovander/tenure-api/internal/dashboard"
 	"github.com/ovander/tenure-api/internal/db"
@@ -122,6 +123,8 @@ func New(d Deps) (*App, error) {
 			Photos: inventory.PhotoStore{Store: d.Store, Scanner: d.Scanner, Params: params.Repository{}}, ESign: d.ESign,
 			Arrears: bs.OutstandingInTx}},
 		Listing: listing.Handler{Service: lst},
+		Candidate: candidate.Handler{Service: candidate.Service{DB: d.API, Params: params.Repository{}, Store: d.Store, Scanner: d.Scanner,
+			Now: d.Now, NewID: newID}},
 		Overview: overview.Handler{Service: overview.Service{DB: d.API, Billing: bs, Lease: ls, Portfolio: pf, Params: params.Repository{}, Now: d.Now, Listing: lst,
 			SCI: sci.Service{DB: d.API, Tax: ts, Now: d.Now, NewID: newID}}},
 		Calendar:  calendar.Handler{Service: calendar.Service{DB: d.API, Params: params.Repository{}, Now: d.Now}},
