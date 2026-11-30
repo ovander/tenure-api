@@ -165,6 +165,7 @@ func (s Service) Decide(ctx context.Context, p *auth.Principal, requestID string
 		if err := s.Repo.Decide(ctx, file); err != nil {
 			return err
 		}
+		file.Version++ // Decide bumped the stored version.
 		out.LeaseID = &leaseID
 		if out.Candidate, err = s.file(ctx, id); err != nil {
 			return err
@@ -182,6 +183,7 @@ func (s Service) reject(ctx context.Context, file fileRow, decided, purge, now t
 	if err := s.Repo.Decide(ctx, file); err != nil {
 		return err
 	}
+	file.Version++ // Decide bumped the stored version.
 	after := trace(file)
 	after["decided_on"], after["purge_after"] = period.FromTime(decided), period.FromTime(purge)
 	return audit.Record(ctx, "candidate.reject", audit.Entity{Type: "candidate", ID: file.ID.String()}, trace(before), after)
