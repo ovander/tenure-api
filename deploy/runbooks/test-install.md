@@ -266,6 +266,11 @@ Check that the instance answers without a session:
 3. Read the e-mails through a tunnel: run `ssh -p <ssh port> -L 8025:127.0.0.1:8025 <host>` from
    your machine, then open `http://127.0.0.1:8025`.
 4. Upload a PDF; it is scanned and archived.
+5. Open a document (« Voir », a photo) through a tunnel: the signed links point at RustFS on
+   the host's loopback (`TENURE_S3_ENDPOINT=127.0.0.1:9000`), which your browser reads as your
+   own machine. Run `ssh -p <ssh port> -L 9000:127.0.0.1:9000 <host>` from your machine, then
+   click « Voir » again (a link lasts 10 minutes). Both tunnels fit in one command:
+   `ssh -p <ssh port> -L 8025:127.0.0.1:8025 -L 9000:127.0.0.1:9000 <host>`.
 
 ## Remove the test install
 

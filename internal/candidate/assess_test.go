@@ -91,6 +91,19 @@ func TestAssess(t *testing.T) {
 			if a.Complete != c.complete {
 				t.Errorf("complete = %v, want %v", a.Complete, c.complete)
 			}
+			// The rent is shown whenever it is known, with or without an
+			// applicant; only the ratios need one.
+			var wantRent *int64
+			if c.rent != nil && *c.rent > 0 {
+				wantRent = i64(int64(*c.rent))
+			}
+			var gotRent *int64
+			if a.RentCents != nil {
+				gotRent = i64(int64(*a.RentCents))
+			}
+			if !eq(gotRent, wantRent) {
+				t.Errorf("rent = %v, want %v", show(gotRent), show(wantRent))
+			}
 			if !eq(a.RatioBP, c.ratio) || !eq(a.WithGuarantorsBP, c.withG) {
 				t.Errorf("ratios = %v, %v; want %v, %v", show(a.RatioBP), show(a.WithGuarantorsBP), show(c.ratio), show(c.withG))
 			}

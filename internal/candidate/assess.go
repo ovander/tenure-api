@@ -39,7 +39,8 @@ type PersonAssessment struct {
 // shown without a threshold or a verdict (Q-145). A ratio is in basis
 // points, rounded down, so it never overstates a candidate's means; it is
 // absent when the rent including charges is unknown or nil, when the file
-// has no applicant, or when an income it adds up is not entered.
+// has no applicant, or when an income it adds up is not entered. The rent
+// is given whenever it is known, applicant or not.
 type Assessment struct {
 	People []PersonAssessment `json:"people"`
 	// Complete is true when the file has an applicant and every person has
@@ -95,6 +96,12 @@ func Assess(people []PersonFacts, rules params.CandidateDocuments, rent *money.C
 		}
 	}
 	a.Complete = a.Complete && hasApplicant
+	// The rent is shown as soon as it is known, before any applicant; the
+	// ratios need an applicant.
+	if rent != nil && *rent > 0 {
+		r := *rent
+		a.RentCents = &r
+	}
 	if !hasApplicant {
 		return a, nil
 	}
@@ -106,11 +113,10 @@ func Assess(people []PersonFacts, rules params.CandidateDocuments, rent *money.C
 		v := all
 		a.IncomeCents = &v
 	}
-	if rent == nil || *rent <= 0 {
+	if a.RentCents == nil {
 		return a, nil
 	}
-	r := *rent
-	a.RentCents = &r
+	r := *a.RentCents
 	ratio := func(income *money.Cents) (*int64, error) {
 		if income == nil {
 			return nil, nil

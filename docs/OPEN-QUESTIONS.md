@@ -2640,7 +2640,9 @@ its `source_url`:
   rent including charges, as basis points rounded down (never overstating a candidate's means):
   the listing's, or for a file without a listing the rent and charges the file states (a file
   with a listing cannot state its own). Shown only; no rent, no applicant, or an income it adds
-  up not entered: no ratio. Income is the owner's entry from the documents, never read from them.
+  up not entered: no ratio. The rent itself is given as soon as it is known, before any
+  applicant is entered (#340). Income is the owner's entry from the documents, never read from
+  them.
 - **Documents kept as filed.** A PDF is kept as it is: Tenure does not rewrite a PDF, so its own
   metadata stays with it until the file is deleted. A JPEG or PNG goes through the inventory
   photo pipeline (upright, every metadata stripped, re-encoded as JPEG). Any other type is
