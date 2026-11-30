@@ -98,6 +98,19 @@ type DiagnosticInput struct {
 	DocumentID          *uuid.UUID `json:"document_id"`
 }
 
+// DiagnosticUpdate is the body of PUT /diagnostics/{id}: the diagnostic,
+// and the DPE figures to erase. A figure an update of the same report does
+// not restate is kept (Q-144); ClearGESClass and ClearEnergyCost erase it
+// explicitly (#316), never together with the figure they clear.
+type DiagnosticUpdate struct {
+	DiagnosticInput
+	// ClearGESClass erases the DPE's GES class.
+	ClearGESClass bool `json:"clear_ges_class,omitempty"`
+	// ClearEnergyCost erases the DPE's estimate of annual energy costs (low,
+	// high, year of the prices).
+	ClearEnergyCost bool `json:"clear_energy_cost,omitempty"`
+}
+
 // DiagnosticView is a diagnostic as the API returns it.
 type DiagnosticView struct {
 	ID      uuid.UUID `json:"id"`
@@ -226,17 +239,43 @@ func (s Service) validateDiagnostic(in *DiagnosticInput) invariant.Fields {
 
 // keepDPEFigures carries over the GES class and the energy-cost estimate a
 // DPE update does not restate, as long as it is the same report (same date):
-// a client that does not know these fields never erases them.
-func keepDPEFigures(d *diagnosticRow, cur diagnosticRow) {
+// a client that does not know these fields never erases them. A figure the
+// update clears explicitly is not carried over (#316).
+func keepDPEFigures(d *diagnosticRow, cur diagnosticRow, clearGES, clearCost bool) {
 	if d.Kind != string(DiagnosticDPE) || d.DoneOn == nil || cur.DoneOn == nil || !d.DoneOn.Equal(*cur.DoneOn) {
 		return
 	}
-	if d.GESClass == nil {
+	if d.GESClass == nil && !clearGES {
 		d.GESClass = cur.GESClass
 	}
-	if d.EnergyCostLow == nil && d.EnergyCostHigh == nil && d.EnergyCostYear == nil {
+	if d.EnergyCostLow == nil && d.EnergyCostHigh == nil && d.EnergyCostYear == nil && !clearCost {
 		d.EnergyCostLow, d.EnergyCostHigh, d.EnergyCostYear = cur.EnergyCostLow, cur.EnergyCostHigh, cur.EnergyCostYear
 	}
+}
+
+// validateClears checks the figures an update erases: a DPE's only, one with
+// a date, and never together with the figure it clears.
+func validateClears(in DiagnosticUpdate) invariant.Fields {
+	var f invariant.Fields
+	if !in.ClearGESClass && !in.ClearEnergyCost {
+		return f
+	}
+	if in.Kind != DiagnosticDPE || in.DoneOn == nil {
+		if in.ClearGESClass {
+			f.Add("clear_ges_class", "Seul un DPE réalisé a une classe GES à effacer.")
+		}
+		if in.ClearEnergyCost {
+			f.Add("clear_energy_cost", "Seul un DPE réalisé a une estimation des coûts d’énergie à effacer.")
+		}
+		return f
+	}
+	if in.ClearGESClass && in.GESClass != nil {
+		f.Add("clear_ges_class", "La classe GES est donnée et effacée à la fois ; choisissez.")
+	}
+	if in.ClearEnergyCost && (in.EnergyCostLowCents != nil || in.EnergyCostHighCents != nil || in.EnergyCostYear != nil) {
+		f.Add("clear_energy_cost", "L’estimation des coûts d’énergie est donnée et effacée à la fois ; choisissez.")
+	}
+	return f
 }
 
 func diagnosticRowFrom(in DiagnosticInput) diagnosticRow {
@@ -355,12 +394,16 @@ func (s Service) CreateDiagnostic(ctx context.Context, p *auth.Principal, reques
 
 // UpdateDiagnostic replaces a diagnostic when version matches; its kind and
 // asset never change.
-func (s Service) UpdateDiagnostic(ctx context.Context, p *auth.Principal, requestID string, id uuid.UUID, version int, in DiagnosticInput) (DiagnosticView, error) {
+func (s Service) UpdateDiagnostic(ctx context.Context, p *auth.Principal, requestID string, id uuid.UUID, version int, up DiagnosticUpdate) (DiagnosticView, error) {
 	sc, err := scoped(p, requestID)
 	if err != nil {
 		return DiagnosticView{}, err
 	}
-	if f := s.validateDiagnostic(&in); len(f) > 0 {
+	in := up.DiagnosticInput
+	f := s.validateDiagnostic(&in)
+	up.DiagnosticInput = in
+	f = append(f, validateClears(up)...)
+	if len(f) > 0 {
 		return DiagnosticView{}, f
 	}
 	var out DiagnosticView
@@ -384,7 +427,7 @@ func (s Service) UpdateDiagnostic(ctx context.Context, p *auth.Principal, reques
 		d := diagnosticRowFrom(in)
 		d.ID, d.OwnerID, d.AssetID, d.Version = id, cur.OwnerID, cur.AssetID, version+1
 		d.CreatedAt, d.CreatedBy, d.UpdatedAt, d.UpdatedBy = cur.CreatedAt, cur.CreatedBy, s.now(), p.Sub
-		keepDPEFigures(&d, cur)
+		keepDPEFigures(&d, cur, up.ClearGESClass, up.ClearEnergyCost)
 		if err := s.Repo.UpdateDiagnostic(ctx, d, version); err != nil {
 			return err
 		}
