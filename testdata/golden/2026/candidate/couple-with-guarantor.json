@@ -1,0 +1,195 @@
+{
+  "case": "couple-with-guarantor",
+  "description": "Two applicants and a guarantor for a rent of 850 € plus 60 € of charges. The file is incomplete until the guarantor's resources are filed; the ratio is the applicants' income over the rent including charges, floored in basis points, then with the guarantor's income. Amounts are synthetic.",
+  "steps": [
+    {
+      "name": "incomplete",
+      "as_of": "2026-11-30",
+      "people": [
+        {
+          "id": "00000000-0000-0000-0000-0000000000a1",
+          "role": "applicant",
+          "monthly_income_cents": 180000,
+          "categories": [
+            "identity",
+            "domicile",
+            "activity",
+            "resources"
+          ]
+        },
+        {
+          "id": "00000000-0000-0000-0000-0000000000a2",
+          "role": "applicant",
+          "monthly_income_cents": 95000,
+          "categories": [
+            "identity",
+            "domicile",
+            "activity",
+            "resources"
+          ]
+        },
+        {
+          "id": "00000000-0000-0000-0000-0000000000b1",
+          "role": "guarantor",
+          "monthly_income_cents": 320000,
+          "categories": [
+            "identity",
+            "domicile",
+            "activity"
+          ]
+        }
+      ],
+      "rent_cents": 91000
+    },
+    {
+      "name": "complete",
+      "as_of": "2026-11-30",
+      "people": [
+        {
+          "id": "00000000-0000-0000-0000-0000000000a1",
+          "role": "applicant",
+          "monthly_income_cents": 180000,
+          "categories": [
+            "identity",
+            "domicile",
+            "activity",
+            "resources"
+          ]
+        },
+        {
+          "id": "00000000-0000-0000-0000-0000000000a2",
+          "role": "applicant",
+          "monthly_income_cents": 95000,
+          "categories": [
+            "identity",
+            "domicile",
+            "activity",
+            "resources",
+            "resources"
+          ]
+        },
+        {
+          "id": "00000000-0000-0000-0000-0000000000b1",
+          "role": "guarantor",
+          "monthly_income_cents": 320000,
+          "categories": [
+            "identity",
+            "domicile",
+            "activity",
+            "resources"
+          ]
+        }
+      ],
+      "rent_cents": 91000
+    },
+    {
+      "name": "guarantor-income-not-entered",
+      "as_of": "2026-11-30",
+      "people": [
+        {
+          "id": "00000000-0000-0000-0000-0000000000a1",
+          "role": "applicant",
+          "monthly_income_cents": 180000,
+          "categories": [
+            "identity",
+            "domicile",
+            "activity",
+            "resources"
+          ]
+        },
+        {
+          "id": "00000000-0000-0000-0000-0000000000b1",
+          "role": "guarantor",
+          "monthly_income_cents": null,
+          "categories": []
+        }
+      ],
+      "rent_cents": 91000
+    }
+  ],
+  "expected": {
+    "complete": {
+      "people": [
+        {
+          "person_id": "00000000-0000-0000-0000-0000000000a1",
+          "role": "applicant",
+          "missing": [],
+          "complete": true
+        },
+        {
+          "person_id": "00000000-0000-0000-0000-0000000000a2",
+          "role": "applicant",
+          "missing": [],
+          "complete": true
+        },
+        {
+          "person_id": "00000000-0000-0000-0000-0000000000b1",
+          "role": "guarantor",
+          "missing": [],
+          "complete": true
+        }
+      ],
+      "complete": true,
+      "rent_cents": 91000,
+      "applicants_income_cents": 275000,
+      "income_cents": 595000,
+      "ratio_bp": 30219,
+      "with_guarantors_bp": 65384
+    },
+    "guarantor-income-not-entered": {
+      "people": [
+        {
+          "person_id": "00000000-0000-0000-0000-0000000000a1",
+          "role": "applicant",
+          "missing": [],
+          "complete": true
+        },
+        {
+          "person_id": "00000000-0000-0000-0000-0000000000b1",
+          "role": "guarantor",
+          "missing": [
+            "identity",
+            "domicile",
+            "activity",
+            "resources"
+          ],
+          "complete": false
+        }
+      ],
+      "complete": false,
+      "rent_cents": 91000,
+      "applicants_income_cents": 180000,
+      "ratio_bp": 19780
+    },
+    "incomplete": {
+      "people": [
+        {
+          "person_id": "00000000-0000-0000-0000-0000000000a1",
+          "role": "applicant",
+          "missing": [],
+          "complete": true
+        },
+        {
+          "person_id": "00000000-0000-0000-0000-0000000000a2",
+          "role": "applicant",
+          "missing": [],
+          "complete": true
+        },
+        {
+          "person_id": "00000000-0000-0000-0000-0000000000b1",
+          "role": "guarantor",
+          "missing": [
+            "resources"
+          ],
+          "complete": false
+        }
+      ],
+      "complete": false,
+      "rent_cents": 91000,
+      "applicants_income_cents": 275000,
+      "income_cents": 595000,
+      "ratio_bp": 30219,
+      "with_guarantors_bp": 65384
+    }
+  }
+}

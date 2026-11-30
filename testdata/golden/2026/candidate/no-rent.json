@@ -1,0 +1,68 @@
+{
+  "case": "no-rent",
+  "description": "A file without a listing nor a rent of its own shows its completeness and incomes, never a ratio; a file of guarantors only is never complete. Amounts are synthetic.",
+  "steps": [
+    {
+      "name": "no-rent",
+      "as_of": "2026-11-30",
+      "people": [
+        {
+          "id": "00000000-0000-0000-0000-0000000000a1",
+          "role": "applicant",
+          "monthly_income_cents": 210000,
+          "categories": [
+            "identity",
+            "domicile",
+            "activity",
+            "resources"
+          ]
+        }
+      ],
+      "rent_cents": null
+    },
+    {
+      "name": "guarantor-only",
+      "as_of": "2026-11-30",
+      "people": [
+        {
+          "id": "00000000-0000-0000-0000-0000000000b1",
+          "role": "guarantor",
+          "monthly_income_cents": 400000,
+          "categories": [
+            "identity",
+            "domicile",
+            "activity",
+            "resources"
+          ]
+        }
+      ],
+      "rent_cents": 70000
+    }
+  ],
+  "expected": {
+    "guarantor-only": {
+      "people": [
+        {
+          "person_id": "00000000-0000-0000-0000-0000000000b1",
+          "role": "guarantor",
+          "missing": [],
+          "complete": true
+        }
+      ],
+      "complete": false
+    },
+    "no-rent": {
+      "people": [
+        {
+          "person_id": "00000000-0000-0000-0000-0000000000a1",
+          "role": "applicant",
+          "missing": [],
+          "complete": true
+        }
+      ],
+      "complete": true,
+      "applicants_income_cents": 210000,
+      "income_cents": 210000
+    }
+  }
+}

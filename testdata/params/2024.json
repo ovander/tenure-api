@@ -569,6 +569,80 @@
       },
       "source": "Déficits de la location meublée non professionnelle : imputables sur les revenus de même nature des dix années suivantes (CGI art. 156, I-1° ter) ; Q-132",
       "source_url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000048825835"
+    },
+    {
+      "key": "candidate.documents",
+      "effective_from": "2024-01-01",
+      "value": {
+        "categories": [
+          {
+            "code": "identity",
+            "label": "Pièce d’identité",
+            "kinds": [
+              "Carte nationale d’identité",
+              "Passeport",
+              "Permis de conduire",
+              "Titre de séjour",
+              "Carte d’identité de ressortissant de l’Union européenne"
+            ]
+          },
+          {
+            "code": "domicile",
+            "label": "Justificatif de domicile",
+            "kinds": [
+              "Trois dernières quittances de loyer ou attestation du précédent bailleur",
+              "Attestation d’hébergement",
+              "Dernier avis de taxe foncière ou titre de propriété de la résidence principale",
+              "Attestation d’élection de domicile"
+            ]
+          },
+          {
+            "code": "activity",
+            "label": "Justificatif de situation professionnelle",
+            "kinds": [
+              "Contrat de travail ou attestation de l’employeur",
+              "Extrait K ou K bis, ou extrait D1",
+              "Carte d’étudiant ou certificat de scolarité",
+              "Carte professionnelle ou justificatif d’inscription au répertoire SIRENE"
+            ]
+          },
+          {
+            "code": "resources",
+            "label": "Justificatif de ressources",
+            "kinds": [
+              "Dernier ou avant-dernier avis d’imposition",
+              "Trois derniers bulletins de salaire",
+              "Justificatif de pension, de retraite ou d’allocations",
+              "Avis d’attribution de bourse",
+              "Deux derniers bilans pour un travailleur indépendant",
+              "Simulation d’aide au logement"
+            ]
+          }
+        ],
+        "required": {
+          "applicant": [
+            "identity",
+            "domicile",
+            "activity",
+            "resources"
+          ],
+          "guarantor": [
+            "identity",
+            "domicile",
+            "activity",
+            "resources"
+          ]
+        }
+      },
+      "source": "RENT-SPEC-023, Q-145 (à vérifier sur Légifrance avant la porte de la phase 2) : décret 2015-1437 du 5 novembre 2015 et loi 89-462 art. 22-2 (pièces qu’un bailleur peut demander au candidat et à sa caution : une pièce d’identité, une de domicile, des pièces d’activité professionnelle et de ressources ; toute autre est interdite)",
+      "source_url": "https://www.legifrance.gouv.fr/jorf/id/JORFTEXT000031444228"
+    },
+    {
+      "key": "candidate.retention_months",
+      "effective_from": "2024-01-01",
+      "value": 3,
+      "source": "RENT-SPEC-023, Q-145 (à vérifier) : CNIL, référentiel relatif aux traitements de données personnelles mis en œuvre dans le cadre de la gestion locative (2021), durée de conservation des pièces d’un candidat non retenu ; appliquée aussi au candidat retenu après la prise d’effet du bail",
+      "source_url": "https://www.cnil.fr/fr/la-gestion-locative"
     }
   ]
 }

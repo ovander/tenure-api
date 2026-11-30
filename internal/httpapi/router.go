@@ -30,6 +30,7 @@ import (
 	"github.com/ovander/tenure-api/internal/bic"
 	"github.com/ovander/tenure-api/internal/billing"
 	"github.com/ovander/tenure-api/internal/calendar"
+	"github.com/ovander/tenure-api/internal/candidate"
 	"github.com/ovander/tenure-api/internal/charge"
 	"github.com/ovander/tenure-api/internal/dashboard"
 	"github.com/ovander/tenure-api/internal/document"
@@ -68,6 +69,7 @@ type Deps struct {
 	Tax            tax.Handler
 	Inventory      inventory.Handler
 	Listing        listing.Handler
+	Candidate      candidate.Handler
 	Calendar       calendar.Handler
 	Loans          loan.Handler
 	Ledger         ledger.Handler
@@ -194,6 +196,17 @@ func Routes(d Deps) []Route {
 		{"GET", "/assets/{id}/listing", GuardScopeOwnerW, false, h(d.Listing.Listing)},
 		{"POST", "/assets/{id}/listing", GuardScopeOwnerW, false, h(d.Listing.CreateListing)},
 		{"PUT", "/listings/{id}", GuardScopeOwnerW, false, h(d.Listing.UpdateListing)},
+		{"GET", "/assets/{id}/candidates", GuardScopeOwnerW, false, h(d.Candidate.List)},
+		{"POST", "/assets/{id}/candidates", GuardScopeOwnerW, false, h(d.Candidate.Create)},
+		{"GET", "/candidates/{id}", GuardScopeOwnerW, false, h(d.Candidate.Get)},
+		{"PUT", "/candidates/{id}", GuardScopeOwnerW, false, h(d.Candidate.Update)},
+		{"DELETE", "/candidates/{id}", GuardScopeOwnerW, false, h(d.Candidate.Erase)},
+		{"POST", "/candidates/{id}/people", GuardScopeOwnerW, false, h(d.Candidate.AddPerson)},
+		{"PUT", "/candidate-people/{id}", GuardScopeOwnerW, false, h(d.Candidate.UpdatePerson)},
+		{"DELETE", "/candidate-people/{id}", GuardScopeOwnerW, false, h(d.Candidate.RemovePerson)},
+		{"POST", "/candidate-people/{id}/documents", GuardScopeOwnerW, false, h(d.Candidate.AddDocument)},
+		{"GET", "/candidate-documents/{id}/content", GuardScopeOwnerW, false, h(d.Candidate.DocumentContent)},
+		{"DELETE", "/candidate-documents/{id}", GuardScopeOwnerW, false, h(d.Candidate.RemoveDocument)},
 		{"POST", "/listings/{id}/issue", GuardScopeOwnerW, false, h(d.Listing.IssueListing)},
 		{"GET", "/listings/{id}/export", GuardScopeOwnerW, false, h(d.Listing.ExportListing)},
 		{"POST", "/inventories/{id}/photos", GuardScopeOwnerW, false, h(d.Inventory.UploadPhoto)},

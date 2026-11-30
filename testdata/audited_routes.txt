@@ -55,6 +55,14 @@ DELETE /asset-photos/{id}
 POST /assets/{id}/listing
 PUT /listings/{id}
 POST /listings/{id}/issue
+POST /assets/{id}/candidates
+PUT /candidates/{id}
+DELETE /candidates/{id}
+POST /candidates/{id}/people
+PUT /candidate-people/{id}
+DELETE /candidate-people/{id}
+POST /candidate-people/{id}/documents
+DELETE /candidate-documents/{id}
 POST /inventories/{id}/completions
 PUT /completions/{id} +
 POST /vetuste-grids
