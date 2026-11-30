@@ -49,7 +49,8 @@
           "complete": true
         }
       ],
-      "complete": false
+      "complete": false,
+      "rent_cents": 70000
     },
     "no-rent": {
       "people": [
