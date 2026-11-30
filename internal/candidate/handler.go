@@ -382,3 +382,34 @@ func (h Handler) RemoveDocument(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.JSON(w, http.StatusOK, v)
 }
+
+// Decide godoc
+//
+//	@Summary		Reject or choose a candidate file
+//	@Description	On an open file. reject dates it; its personal data is purged candidate.retention_months later. choose rejects the asset's other open files, creates the applicants as tenants and a draft lease of the asset with them, prefilled from the listing (rent, charges as provision, deposit, furnished, available-from as start) or the file's rent, the request giving the terms neither holds (term, due day, IRL reference, revision month) and any override; the purge day is set the same way and moved later when the lease is activated. The guarantors stay on the file: the owner adds a surety, with its address, on the lease. Not for an accountant (Q-145).
+//	@Tags			candidate
+//	@Accept			json
+//	@Produce		json
+//	@Param			id				path		string			true	"candidate file id"
+//	@Param			body			body		DecisionInput	true	"decision and, to choose, the lease terms"
+//	@Param			X-Owner-Scope	header		string			false	"owner scope"
+//	@Success		200				{object}	DecisionView
+//	@Failure		400,401,403,404,409,415,422	{object}	problem.Body
+//	@Security		BearerAuth
+//	@Router			/candidates/{id}/decision [post]
+func (h Handler) Decide(w http.ResponseWriter, r *http.Request) {
+	id, ok := httpx.UUIDParam(w, r, chi.URLParam(r, "id"))
+	if !ok {
+		return
+	}
+	var in DecisionInput
+	if !httpx.Decode(w, r, &in) {
+		return
+	}
+	v, err := h.Service.Decide(r.Context(), caller(r), httpx.RequestID(r), id, in)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, v)
+}

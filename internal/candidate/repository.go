@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
 	"github.com/ovander/tenure-api/internal/db"
@@ -75,10 +76,13 @@ func (documentRow) TableName() string { return "candidate_documents" }
 // listingTerms is what a file reads of its listing: its asset, its state and
 // its rent and charges.
 type listingTerms struct {
-	AssetID      uuid.UUID `gorm:"column:asset_id"`
-	State        string    `gorm:"column:state"`
-	RentCents    int64     `gorm:"column:rent_cents"`
-	ChargesCents int64     `gorm:"column:charges_cents"`
+	AssetID      uuid.UUID  `gorm:"column:asset_id"`
+	State        string     `gorm:"column:state"`
+	RentCents    int64      `gorm:"column:rent_cents"`
+	ChargesCents int64      `gorm:"column:charges_cents"`
+	DepositCents int64      `gorm:"column:deposit_cents"`
+	Furnished    bool       `gorm:"column:furnished"`
+	AvailableOn  *time.Time `gorm:"column:available_on"`
 }
 
 // AssetExists reports whether the scope holds the asset.
@@ -100,7 +104,7 @@ func (Repository) Listing(ctx context.Context, id uuid.UUID) (listingTerms, bool
 		return listingTerms{}, false, err
 	}
 	var rows []listingTerms
-	if err := t.Table("listings").Select("asset_id, state, rent_cents, charges_cents").Where("id = ?", id).
+	if err := t.Table("listings").Select("asset_id, state, rent_cents, charges_cents, deposit_cents, furnished, available_on").Where("id = ?", id).
 		Limit(1).Find(&rows).Error; err != nil || len(rows) == 0 {
 		return listingTerms{}, false, err
 	}
@@ -348,4 +352,75 @@ func (Repository) DeleteDocuments(ctx context.Context, ids []uuid.UUID) error {
 		return err
 	}
 	return t.Where("id IN ?", ids).Delete(&documentRow{}).Error
+}
+
+// OpenFiles returns an asset's open files but one, locked for the change.
+func (Repository) OpenFiles(ctx context.Context, asset, except uuid.UUID) ([]fileRow, error) {
+	t, err := db.Tx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rows []fileRow
+	err = t.Where("asset_id = ? AND state = 'open' AND id <> ?", asset, except).Order("created_at, id").
+		Clauses(clause.Locking{Strength: "UPDATE"}).Find(&rows).Error
+	return rows, err
+}
+
+// Decide records a file's decision: its state, its date, the lease it was
+// chosen into (chosen only) and the date its personal data is purged.
+func (Repository) Decide(ctx context.Context, r fileRow) error {
+	t, err := db.Tx(ctx)
+	if err != nil {
+		return err
+	}
+	return t.Model(&fileRow{}).Where("id = ? AND state = 'open'", r.ID).Updates(map[string]any{
+		"state": r.State, "decided_on": r.DecidedOn, "lease_id": r.LeaseID, "purge_after": r.PurgeAfter,
+		"version": gorm.Expr("version + 1"), "updated_at": r.UpdatedAt, "updated_by": r.UpdatedBy,
+	}).Error
+}
+
+// ChosenFor returns the files not yet erased that were chosen into a lease.
+func (Repository) ChosenFor(ctx context.Context, lease uuid.UUID) ([]fileRow, error) {
+	t, err := db.Tx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rows []fileRow
+	err = t.Where("lease_id = ? AND state = 'chosen' AND purged_at IS NULL", lease).
+		Clauses(clause.Locking{Strength: "UPDATE"}).Find(&rows).Error
+	return rows, err
+}
+
+// SetPurgeAfter moves the date a file's personal data is purged.
+func (Repository) SetPurgeAfter(ctx context.Context, id uuid.UUID, on time.Time, at time.Time, by string) error {
+	t, err := db.Tx(ctx)
+	if err != nil {
+		return err
+	}
+	return t.Model(&fileRow{}).Where("id = ?", id).Updates(map[string]any{
+		"purge_after": on, "version": gorm.Expr("version + 1"), "updated_at": at, "updated_by": by,
+	}).Error
+}
+
+// Due returns the ids of the files whose purge date has come by today and
+// that are not erased yet.
+func (Repository) Due(ctx context.Context, today time.Time) ([]uuid.UUID, error) {
+	t, err := db.Tx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var ids []uuid.UUID
+	err = t.Model(&fileRow{}).Where("purge_after <= ? AND purged_at IS NULL", today).Order("purge_after, id").Pluck("id", &ids).Error
+	return ids, err
+}
+
+// LockDecisions serialises the decisions on an asset's files until the
+// transaction ends, taken before any file is locked, so two decisions never
+// lock the asset's files in opposite orders.
+func (Repository) LockDecisions(ctx context.Context, asset uuid.UUID) error {
+	t, err := db.Tx(ctx)
+	if err != nil {
+		return err
+	}
+	return t.Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", "candidate-decision:"+asset.String()).Error
 }

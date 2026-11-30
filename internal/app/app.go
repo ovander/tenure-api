@@ -88,11 +88,16 @@ func New(d Deps) (*App, error) {
 	issuer := document.Issuer{PDF: d.PDF, Store: d.Store, Now: d.Now, NewID: newID}
 	lst := listing.Service{DB: d.API, Portfolio: pf, Params: params.Repository{}, Issuer: issuer, Now: d.Now, NewID: newID,
 		Photos: inventory.PhotoStore{Store: d.Store, Scanner: d.Scanner, Params: params.Repository{}}}
+	cands := candidate.Service{DB: d.API, Params: params.Repository{}, Store: d.Store, Scanner: d.Scanner, Portfolio: pf,
+		Now: d.Now, NewID: newID}
 	ls := lease.Service{DB: d.API, Portfolio: pf, Issuer: issuer, Now: d.Now, NewID: newID,
-		Drafts: inventory.Drafter{NewID: newID}, Listings: lst}
+		Drafts: inventory.Drafter{NewID: newID}, Listings: lst, Candidates: cands}
 	// The listing reads the relocation rule through the lease service, which
-	// holds a copy of it to close listings (CloseFor needs no lease).
+	// holds a copy of it to close listings (CloseFor needs no lease); the
+	// candidate files create a chosen file's draft lease through it, which
+	// holds a copy of them to date their purge (LeaseActivated needs no lease).
 	lst.Lease = ls
+	cands.Lease = ls
 	bs := billing.Service{DB: d.API, Lease: ls, Now: d.Now, NewID: newID, Mailer: d.Mailer, Issuer: issuer}
 	docs := document.Service{DB: d.API, Store: d.Store, Scanner: d.Scanner, Now: d.Now, NewID: newID}
 	ps := payment.Service{DB: d.API, Docs: docs, Params: params.Repository{}, Now: d.Now, NewID: newID}
@@ -111,6 +116,7 @@ func New(d Deps) (*App, error) {
 		billing.RemindersJob(bs, d.Jobs),
 		charge.ReconcileJob(cs),
 		tax.AnnualJob(ts),
+		candidate.PurgeJob(cands),
 	} {
 		reg[j.Name] = j
 	}
@@ -122,9 +128,8 @@ func New(d Deps) (*App, error) {
 		Inventory: inventory.Handler{Service: inventory.Service{DB: d.API, Portfolio: pf, Lease: ls, Issuer: issuer, Now: d.Now, NewID: newID,
 			Photos: inventory.PhotoStore{Store: d.Store, Scanner: d.Scanner, Params: params.Repository{}}, ESign: d.ESign,
 			Arrears: bs.OutstandingInTx}},
-		Listing: listing.Handler{Service: lst},
-		Candidate: candidate.Handler{Service: candidate.Service{DB: d.API, Params: params.Repository{}, Store: d.Store, Scanner: d.Scanner,
-			Now: d.Now, NewID: newID}},
+		Listing:   listing.Handler{Service: lst},
+		Candidate: candidate.Handler{Service: cands},
 		Overview: overview.Handler{Service: overview.Service{DB: d.API, Billing: bs, Lease: ls, Portfolio: pf, Params: params.Repository{}, Now: d.Now, Listing: lst,
 			SCI: sci.Service{DB: d.API, Tax: ts, Now: d.Now, NewID: newID}}},
 		Calendar:  calendar.Handler{Service: calendar.Service{DB: d.API, Params: params.Repository{}, Now: d.Now}},

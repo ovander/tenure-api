@@ -4513,6 +4513,100 @@
                 }
             }
         },
+        "/candidates/{id}/decision": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "On an open file. reject dates it; its personal data is purged candidate.retention_months later. choose rejects the asset's other open files, creates the applicants as tenants and a draft lease of the asset with them, prefilled from the listing (rent, charges as provision, deposit, furnished, available-from as start) or the file's rent, the request giving the terms neither holds (term, due day, IRL reference, revision month) and any override; the purge day is set the same way and moved later when the lease is activated. The guarantors stay on the file: the owner adds a surety, with its address, on the lease. Not for an accountant (Q-145).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "candidate"
+                ],
+                "summary": "Reject or choose a candidate file",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "candidate file id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "decision and, to choose, the lease terms",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/candidate.DecisionInput"
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "owner scope",
+                        "name": "X-Owner-Scope",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/candidate.DecisionView"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/problem.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/problem.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/problem.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/problem.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/problem.Body"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/problem.Body"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/problem.Body"
+                        }
+                    }
+                }
+            }
+        },
         "/candidates/{id}/people": {
             "post": {
                 "security": [
@@ -17403,6 +17497,38 @@
                 }
             }
         },
+        "candidate.DecisionInput": {
+            "type": "object",
+            "properties": {
+                "decision": {
+                    "type": "string",
+                    "enum": [
+                        "reject",
+                        "choose"
+                    ]
+                },
+                "lease": {
+                    "$ref": "#/definitions/candidate.LeaseTerms"
+                }
+            }
+        },
+        "candidate.DecisionView": {
+            "type": "object",
+            "properties": {
+                "candidate": {
+                    "$ref": "#/definitions/candidate.View"
+                },
+                "lease_id": {
+                    "type": "string"
+                },
+                "rejected": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "candidate.DocumentView": {
             "type": "object",
             "properties": {
@@ -17443,6 +17569,54 @@
                     "type": "string"
                 },
                 "rent_cents": {
+                    "type": "integer"
+                }
+            }
+        },
+        "candidate.LeaseTerms": {
+            "type": "object",
+            "properties": {
+                "deposit_cents": {
+                    "type": "integer"
+                },
+                "due_day": {
+                    "type": "integer"
+                },
+                "irl_ref_quarter": {
+                    "type": "string",
+                    "example": "2025-Q2"
+                },
+                "irl_ref_value": {
+                    "type": "integer",
+                    "example": 14668
+                },
+                "kind": {
+                    "enum": [
+                        "unfurnished",
+                        "furnished",
+                        "mobility",
+                        "box"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/lease.Kind"
+                        }
+                    ]
+                },
+                "provision_cents": {
+                    "type": "integer"
+                },
+                "rent_cents": {
+                    "type": "integer"
+                },
+                "revision_month": {
+                    "type": "integer"
+                },
+                "start_on": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "term_months": {
                     "type": "integer"
                 }
             }

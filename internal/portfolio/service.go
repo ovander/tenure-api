@@ -676,16 +676,31 @@ func (s Service) CreateTenant(ctx context.Context, p *auth.Principal, requestID 
 	}
 	var out TenantView
 	err = s.DB.InScope(ctx, sc, func(ctx context.Context) error {
-		now := s.now()
-		t := tenantRow{ID: s.NewID(), OwnerID: sc.OwnerID, Names: in.Names, Email: in.Email, Phone: in.Phone, Language: in.Language,
-			Occupation: occupationCol(in.Occupation), Version: 1, CreatedAt: now, CreatedBy: p.Sub, UpdatedAt: now, UpdatedBy: p.Sub}
-		if err := s.Repo.InsertTenant(ctx, t); err != nil {
-			return err
-		}
-		out = tenantView(t, auth.RoleOwner)
-		return audit.Record(ctx, "tenant.create", audit.Entity{Type: "tenant", ID: t.ID.String()}, nil, out)
+		out, err = s.createTenantInTx(ctx, sc.OwnerID, p.Sub, in)
+		return err
 	})
 	return out, err
+}
+
+// CreateTenantInTx adds a tenant inside the caller's transaction and scope,
+// as CreateTenant does, with its audit event (a chosen candidate's
+// applicants, Q-145).
+func (s Service) CreateTenantInTx(ctx context.Context, owner uuid.UUID, by string, in TenantInput) (TenantView, error) {
+	if f := validateTenant(&in); len(f) > 0 {
+		return TenantView{}, f
+	}
+	return s.createTenantInTx(ctx, owner, by, in)
+}
+
+func (s Service) createTenantInTx(ctx context.Context, owner uuid.UUID, by string, in TenantInput) (TenantView, error) {
+	now := s.now()
+	t := tenantRow{ID: s.NewID(), OwnerID: owner, Names: in.Names, Email: in.Email, Phone: in.Phone, Language: in.Language,
+		Occupation: occupationCol(in.Occupation), Version: 1, CreatedAt: now, CreatedBy: by, UpdatedAt: now, UpdatedBy: by}
+	if err := s.Repo.InsertTenant(ctx, t); err != nil {
+		return TenantView{}, err
+	}
+	out := tenantView(t, auth.RoleOwner)
+	return out, audit.Record(ctx, "tenant.create", audit.Entity{Type: "tenant", ID: t.ID.String()}, nil, out)
 }
 
 // UpdateTenant replaces a tenant's attributes when version matches.

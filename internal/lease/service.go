@@ -143,14 +143,24 @@ type Service struct {
 	// Listings closes the issued listings of the assets of a lease being
 	// activated (internal/listing, Q-144); nil closes none.
 	Listings ListingCloser
-	Now      func() time.Time
-	NewID    func() uuid.UUID
+	// Candidates hears of a lease being activated, inside its transaction,
+	// to date the purge of the candidate file it was chosen from
+	// (internal/candidate, Q-145); nil hears nothing.
+	Candidates ActivationHook
+	Now        func() time.Time
+	NewID      func() uuid.UUID
 }
 
 // ListingCloser closes the issued listings of the assets of a lease being
 // activated, inside its transaction (RENT-SPEC-023, Q-144).
 type ListingCloser interface {
 	CloseFor(ctx context.Context, lease uuid.UUID, assets []uuid.UUID, by string) error
+}
+
+// ActivationHook hears of a lease being activated on a date, inside its
+// transaction (RENT-SPEC-023, Q-145).
+type ActivationHook interface {
+	LeaseActivated(ctx context.Context, lease uuid.UUID, on period.Date, by string) error
 }
 
 // NewService returns a service with the real clock and UUIDv7 ids.
@@ -455,28 +465,42 @@ func (s Service) Create(ctx context.Context, p *auth.Principal, requestID string
 	}
 	var out View
 	err = s.DB.InScope(ctx, sc, func(ctx context.Context) error {
-		id := s.NewID()
-		l, _, err := s.domain(ctx, id, in, StateDraft)
-		if err != nil {
-			return err
-		}
-		if err := s.check(ctx, l, id, in.AssetIDs); err != nil {
-			return err
-		}
-		st, err := rowFrom(id, sc.OwnerID, in)
-		if err != nil {
-			return err
-		}
-		now := s.now()
-		st.lease.State, st.lease.Version = string(StateDraft), 1
-		st.lease.CreatedAt, st.lease.CreatedBy, st.lease.UpdatedAt, st.lease.UpdatedBy = now, p.Sub, now, p.Sub
-		if err := s.Repo.Insert(ctx, st); err != nil {
-			return err
-		}
-		out = view(st)
-		return audit.Record(ctx, "lease.create", audit.Entity{Type: "lease", ID: id.String()}, nil, out)
+		out, err = s.createInTx(ctx, sc.OwnerID, p.Sub, in)
+		return err
 	})
 	return out, err
+}
+
+// CreateInTx drafts a lease inside the caller's transaction and scope, as
+// Create does, with its audit event (a chosen candidate's draft, Q-145).
+func (s Service) CreateInTx(ctx context.Context, owner uuid.UUID, by string, in Input) (View, error) {
+	if f := validateInput(&in); len(f) > 0 {
+		return View{}, f
+	}
+	return s.createInTx(ctx, owner, by, in)
+}
+
+func (s Service) createInTx(ctx context.Context, owner uuid.UUID, by string, in Input) (View, error) {
+	id := s.NewID()
+	l, _, err := s.domain(ctx, id, in, StateDraft)
+	if err != nil {
+		return View{}, err
+	}
+	if err := s.check(ctx, l, id, in.AssetIDs); err != nil {
+		return View{}, err
+	}
+	st, err := rowFrom(id, owner, in)
+	if err != nil {
+		return View{}, err
+	}
+	now := s.now()
+	st.lease.State, st.lease.Version = string(StateDraft), 1
+	st.lease.CreatedAt, st.lease.CreatedBy, st.lease.UpdatedAt, st.lease.UpdatedBy = now, by, now, by
+	if err := s.Repo.Insert(ctx, st); err != nil {
+		return View{}, err
+	}
+	out := view(st)
+	return out, audit.Record(ctx, "lease.create", audit.Entity{Type: "lease", ID: id.String()}, nil, out)
 }
 
 // Update replaces a draft lease's terms when version matches; a lease past
@@ -579,6 +603,11 @@ func (s Service) Transition(ctx context.Context, p *auth.Principal, requestID st
 			}
 			if s.Listings != nil {
 				if err := s.Listings.CloseFor(ctx, id, ids, p.Sub); err != nil {
+					return err
+				}
+			}
+			if s.Candidates != nil {
+				if err := s.Candidates.LeaseActivated(ctx, id, period.FromTime(s.Now().In(parisTZ())), p.Sub); err != nil {
 					return err
 				}
 			}

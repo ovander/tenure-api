@@ -279,45 +279,53 @@ func (s Service) Erase(ctx context.Context, p *auth.Principal, requestID string,
 		return err
 	}
 	return s.DB.InScope(ctx, sc, func(ctx context.Context) error {
-		before, err := s.Repo.File(ctx, id, true)
-		if err != nil {
-			return err
-		}
-		if before.PurgedAt != nil {
-			return nil
-		}
-		docs, err := s.Repo.Documents(ctx, []uuid.UUID{id})
-		if err != nil {
-			return err
-		}
-		if err := s.deleteObjects(ctx, docs); err != nil {
-			return err
-		}
-		ids := make([]uuid.UUID, 0, len(docs))
-		for _, d := range docs {
-			ids = append(ids, d.ID)
-		}
-		if err := s.Repo.DeleteDocuments(ctx, ids); err != nil {
-			return err
-		}
-		if err := s.Repo.DeletePeople(ctx, id, nil); err != nil {
-			return err
-		}
-		// An erased file that was decided keeps its decision; an open one
-		// becomes deleted.
-		state := before.State
-		if state == StateOpen {
-			state = StateDeleted
-		}
-		if err := s.Repo.Erase(ctx, id, state, s.now(), p.Sub); err != nil {
-			return err
-		}
-		after := before
-		after.State, after.Version = state, before.Version+1
-		return audit.Record(ctx, "candidate.erase", audit.Entity{Type: "candidate", ID: id.String()}, trace(before),
-			map[string]any{"asset_id": after.AssetID, "listing_id": after.ListingID, "state": after.State, "version": after.Version,
-				"documents": len(ids)})
+		_, err := s.eraseInTx(ctx, id, p.Sub, "candidate.erase")
+		return err
 	})
+}
+
+// eraseInTx erases a file inside the caller's transaction, recording action
+// (candidate.erase at the owner's request, candidate.purge on time): the
+// objects of its documents first, every version, then its documents, people,
+// label and rent. An open file becomes deleted; a decided one keeps its
+// decision as its dated trace. It reports whether anything was erased.
+func (s Service) eraseInTx(ctx context.Context, id uuid.UUID, by, action string) (bool, error) {
+	before, err := s.Repo.File(ctx, id, true)
+	if err != nil {
+		return false, err
+	}
+	if before.PurgedAt != nil {
+		return false, nil
+	}
+	docs, err := s.Repo.Documents(ctx, []uuid.UUID{id})
+	if err != nil {
+		return false, err
+	}
+	if err := s.deleteObjects(ctx, docs); err != nil {
+		return false, err
+	}
+	ids := make([]uuid.UUID, 0, len(docs))
+	for _, d := range docs {
+		ids = append(ids, d.ID)
+	}
+	if err := s.Repo.DeleteDocuments(ctx, ids); err != nil {
+		return false, err
+	}
+	if err := s.Repo.DeletePeople(ctx, id, nil); err != nil {
+		return false, err
+	}
+	state := before.State
+	if state == StateOpen {
+		state = StateDeleted
+	}
+	if err := s.Repo.Erase(ctx, id, state, s.now(), by); err != nil {
+		return false, err
+	}
+	after := before
+	after.State, after.Version = state, before.Version+1
+	return true, audit.Record(ctx, action, audit.Entity{Type: "candidate", ID: id.String()}, trace(before),
+		map[string]any{"asset_id": after.AssetID, "listing_id": after.ListingID, "state": after.State, "version": after.Version,
+			"documents": len(ids)})
 }
 
 // DocumentContent returns a 10-minute link to a document, as an attachment,

@@ -14,7 +14,7 @@ import (
 	"github.com/ovander/tenure-api/internal/period"
 )
 
-func rules(t *testing.T) params.CandidateDocuments {
+func fixtureSet(t *testing.T) params.Set {
 	t.Helper()
 	var files []*os.File
 	for _, y := range []string{"2024", "2025", "2026"} {
@@ -29,7 +29,12 @@ func rules(t *testing.T) params.CandidateDocuments {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := ps.CandidateDocuments(period.NewDate(2026, 11, 30))
+	return ps
+}
+
+func rules(t *testing.T) params.CandidateDocuments {
+	t.Helper()
+	r, err := fixtureSet(t).CandidateDocuments(period.NewDate(2026, 11, 30))
 	if err != nil {
 		t.Fatal(err)
 	}
