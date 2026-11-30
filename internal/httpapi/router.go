@@ -342,7 +342,7 @@ const DefaultBodyLimit = 1 << 20
 // bodyLimit returns the body cap of a route: the upload routes take a 25 MB
 // file, every other route 1 MiB of JSON.
 func bodyLimit(rt Route) int64 {
-	if rt.Method == http.MethodPost && rt.Pattern == "/documents" {
+	if rt.Method == http.MethodPost && (rt.Pattern == "/documents" || rt.Pattern == "/candidate-people/{id}/documents") {
 		return document.UploadBodyLimit
 	}
 	if rt.Method == http.MethodPost && (rt.Pattern == "/inventories/{id}/photos" || rt.Pattern == "/assets/{id}/photos") {
