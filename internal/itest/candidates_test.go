@@ -10,6 +10,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -288,9 +289,19 @@ func TestCandidates(t *testing.T) {
 		if !strings.Contains(link.URL, "attachment") {
 			t.Errorf("link %s", link.URL)
 		}
+		// A removal whose transaction failed after the object went (Graphify
+		// on #329): the row is left without its object, and a retry must
+		// still remove it. The object is deleted here as that half-failure
+		// would have left it.
+		if err := env.s3.RemoveObject(context.Background(), bucket, key, minio.RemoveObjectOptions{VersionID: version}); err != nil {
+			t.Fatal(err)
+		}
 		audited(t, seen, "DELETE /candidate-documents/{id}", 200, func() resp {
 			return call(t, "DELETE", "/candidate-documents/"+docID, req{tok: tok})
 		})
+		if n := superCount(t, `SELECT count(*) FROM candidate_documents WHERE id = $1`, docID); n != 0 {
+			t.Error("the retried removal left the row")
+		}
 		if n := objectVersions(t, key); n != 0 {
 			t.Errorf("%d versions left of a removed document", n)
 		}
@@ -310,9 +321,16 @@ func TestCandidates(t *testing.T) {
 				t.Fatal(err)
 			}
 			n++
-			for _, s := range []string{"Exemple", "Garant", "example.invalid", "275000", "320000", "Dossier", "Sans annonce", "70000", "72000", "Retiré"} {
+			for _, s := range []string{"Exemple", "Garant", "example.invalid", "Dossier", "Sans annonce", "Retiré"} {
 				if strings.Contains(before+after, s) {
 					t.Errorf("%s holds %q: %s %s", action, s, before, after)
+				}
+			}
+			// Amounts as whole JSON numbers: the same digits inside an id are
+			// not an amount.
+			for _, n := range []string{"275000", "320000", "70000", "72000"} {
+				if regexp.MustCompile(`[:\[,]\s*` + n + `\b`).MatchString(before + after) {
+					t.Errorf("%s holds the amount %s: %s %s", action, n, before, after)
 				}
 			}
 		}
