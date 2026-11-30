@@ -190,6 +190,7 @@ func Routes(d Deps) []Route {
 		{"PUT", "/asset-photos/{id}", GuardScopeOwnerW, false, h(d.Listing.UpdatePhoto)},
 		{"DELETE", "/asset-photos/{id}", GuardScopeOwnerW, false, h(d.Listing.RemovePhoto)},
 		{"GET", "/asset-photos/{id}/content", GuardScopeOwnerW, false, h(d.Listing.PhotoContent)},
+		{"GET", "/assets/{id}/exit-photos", GuardScopeOwnerW, false, h(d.Listing.ExitPhotos)},
 		{"GET", "/assets/{id}/listing", GuardScopeOwnerW, false, h(d.Listing.Listing)},
 		{"POST", "/assets/{id}/listing", GuardScopeOwnerW, false, h(d.Listing.CreateListing)},
 		{"PUT", "/listings/{id}", GuardScopeOwnerW, false, h(d.Listing.UpdateListing)},
