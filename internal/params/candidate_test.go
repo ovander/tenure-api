@@ -2,6 +2,7 @@ package params
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -20,8 +21,8 @@ func candidateRules(t *testing.T, v string) (CandidateDocuments, error) {
 func TestCandidateDocumentsRefusesDuplicateCodes(t *testing.T) {
 	_, err := candidateRules(t, `{"categories":[{"code":"identity","label":"A"},{"code":"identity","label":"B"}],
 		"required":{"applicant":["identity"],"guarantor":["identity"]}}`)
-	if err == nil {
-		t.Error("duplicate category code accepted")
+	if err == nil || !strings.Contains(err.Error(), `category "identity" twice`) {
+		t.Errorf("duplicate category code: %v, want the duplicate named", err)
 	}
 }
 
@@ -30,13 +31,15 @@ func TestCandidateDocumentsRefusesDuplicateCodes(t *testing.T) {
 // complete; the rules fail to load instead (Graphify on #329).
 func TestCandidateDocumentsRequiresEachRole(t *testing.T) {
 	cats := `"categories":[{"code":"identity","label":"Pièce d’identité"}]`
-	for name, req := range map[string]string{
-		"misspelled": `{"aplicant":["identity"],"guarantor":["identity"]}`,
-		"missing":    `{"applicant":["identity"]}`,
-		"empty":      `{"applicant":[],"guarantor":["identity"]}`,
+	for name, c := range map[string]struct{ req, want string }{
+		"misspelled": {`{"aplicant":["identity"],"guarantor":["identity"]}`, "requires no category of applicant"},
+		"missing":    {`{"applicant":["identity"]}`, "requires roles"},
+		"extra":      {`{"applicant":["identity"],"guarantor":["identity"],"tenant":["identity"]}`, "requires roles"},
+		"empty":      {`{"applicant":[],"guarantor":["identity"]}`, "requires no category of applicant"},
 	} {
-		if _, err := candidateRules(t, `{`+cats+`,"required":`+req+`}`); err == nil {
-			t.Errorf("%s role accepted", name)
+		// The refusal must be the role check's, not another load error.
+		if _, err := candidateRules(t, `{`+cats+`,"required":`+c.req+`}`); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s role: %v, want %q", name, err, c.want)
 		}
 	}
 	if _, err := candidateRules(t, `{`+cats+`,"required":{"applicant":["identity"],"guarantor":["identity"]}}`); err != nil {
