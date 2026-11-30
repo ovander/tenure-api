@@ -2661,10 +2661,20 @@ its `source_url`:
 - **Audit.** The audit trail cannot be erased, so a candidate's events hold ids, states,
   categories and dates, never a name, contact, income or document.
 - **Choice.** Choosing a candidate rejects the asset's other open candidates, creates a draft
-  lease of the asset prefilled from the listing when the file has one (rent, charges and their
-  mode, deposit, furnished, available-from as the start), else from the file's rent and charges,
-  with the applicants as tenants. A listing still in draft cannot receive candidates: a file
-  answers an issued listing of its asset, or none.
+  lease of the asset prefilled from the listing when the file has one (rent, charges as the
+  provision whatever their mode, deposit, furnished, available-from as the start), else from the
+  file's rent and charges, with the applicants as tenants (one tenant per applicant, named
+  « first last », with their e-mail and phone). The terms neither holds (term, due day, IRL
+  reference, revision month) come with the decision, which may also override the others. A
+  listing still in draft cannot receive candidates: a file answers an issued listing of its
+  asset, or none. Slice 2c (#332).
+- **Guarantors are not made sureties** (slice 2c): a surety needs the guarantor's name and
+  address (`guarantee/guarantor-incomplete`), and a candidate file holds no address, so the
+  guarantors stay on the file and the owner adds the surety on the lease.
+- **Purge day** (slice 2c): the decision + `candidate.retention_months`, clamped to the month's
+  end (`candidate.PurgeAfter`). The chosen file's day moves to the lease's activation + the same
+  when later, never earlier. No route deletes a draft lease, so the case « the draft is deleted »
+  does not arise: a chosen file whose lease is never activated is purged at its decision's day.
 
-Slices: 2a this plan (#326); 2b the files, people, documents, completeness and ratio (API, #328); 2c
+Slices: 2a this plan (#326); 2b the files, people, documents, completeness and ratio (API, #328); 2c (#332)
 the decision into a draft lease and `candidates.purge` (API); 2d the screens (tenure-web).
