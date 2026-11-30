@@ -217,7 +217,10 @@ func (in *PersonInput) validate() invariant.Fields {
 	if in.LastName == "" {
 		f.Add("last_name", "Le nom est obligatoire.")
 	}
-	if utf8.RuneCountInString(in.FirstName) > maxName || utf8.RuneCountInString(in.LastName) > maxName {
+	if utf8.RuneCountInString(in.FirstName) > maxName {
+		f.Add("first_name", "Un prénom tient en 100 caractères.")
+	}
+	if utf8.RuneCountInString(in.LastName) > maxName {
 		f.Add("last_name", "Un nom tient en 100 caractères.")
 	}
 	if in.Email != "" {
