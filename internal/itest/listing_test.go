@@ -158,13 +158,16 @@ func TestListing(t *testing.T) {
 		call(t, "POST", "/assets/"+asset+"/diagnostics", req{tok: tok, body: map[string]any{"kind": "dpe", "done_on": done, "result": "D",
 			"ges_class": "e", "energy_cost_low_cents": 90000, "energy_cost_high_cents": 124000, "energy_cost_year": 2023}}).json(t, &dpe)
 		// Restated without the new figures, the same report keeps them.
-		call(t, "PUT", "/diagnostics/"+dpe.ID, req{tok: tok, ifMatch: etag(dpe.Version), body: map[string]any{"kind": "dpe", "done_on": done, "result": "D"}})
+		if r := call(t, "PUT", "/diagnostics/"+dpe.ID, req{tok: tok, ifMatch: etag(dpe.Version), body: map[string]any{"kind": "dpe", "done_on": done, "result": "D"}}); r.Status != 200 {
+			t.Fatalf("a DPE restated without its figures: %d %s", r.Status, r.Body)
+		} else {
+			r.json(t, &dpe)
+		}
 		if n := superCount(t, `SELECT count(*) FROM asset_diagnostics WHERE id = $1 AND ges_class = 'E' AND energy_cost_high_cents = 124000`, dpe.ID); n != 1 {
 			t.Error("a DPE update without the GES class and the estimate erased them")
 		}
 		// A figure is erased only explicitly (#316), never given and cleared
 		// at once, and only on a DPE; the other figure stays.
-		dpe.Version++
 		if r := call(t, "PUT", "/diagnostics/"+dpe.ID, req{tok: tok, ifMatch: etag(dpe.Version), body: map[string]any{"kind": "dpe", "done_on": done, "result": "D",
 			"ges_class": "E", "clear_ges_class": true}}); r.Status != 422 || !strings.Contains(string(r.Body), "clear_ges_class") {
 			t.Errorf("a GES class given and cleared: %d %s", r.Status, r.Body)

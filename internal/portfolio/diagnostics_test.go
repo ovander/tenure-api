@@ -1,6 +1,7 @@
 package portfolio
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -34,15 +35,23 @@ func TestKeepDPEFigures(t *testing.T) {
 		d := c.upd
 		keepDPEFigures(&d, recorded(done), c.clearGES, c.clearCost)
 		if (d.GESClass != nil) != c.ges || (d.EnergyCostLow != nil) != c.cost || (d.EnergyCostHigh != nil) != c.cost || (d.EnergyCostYear != nil) != c.cost {
-			t.Errorf("%s: ges %v cost %v/%v/%v", c.name, d.GESClass, d.EnergyCostLow, d.EnergyCostHigh, d.EnergyCostYear)
+			t.Errorf("%s: ges %s cost %s/%s/%s", c.name, show(d.GESClass), show(d.EnergyCostLow), show(d.EnergyCostHigh), show(d.EnergyCostYear))
 		}
 	}
 	// A figure restated replaces the recorded one, whatever the flags.
 	d := diagnosticRow{Kind: "dpe", DoneOn: &done, GESClass: ptr("B")}
 	keepDPEFigures(&d, recorded(done), false, false)
-	if *d.GESClass != "B" || d.EnergyCostLow == nil {
-		t.Errorf("restated: %+v", d)
+	if d.GESClass == nil || *d.GESClass != "B" || d.EnergyCostLow == nil {
+		t.Errorf("restated: ges %s cost %s", show(d.GESClass), show(d.EnergyCostLow))
 	}
+}
+
+// show is a figure as a failure reads it: its value, or « none ».
+func show[T any](p *T) string {
+	if p == nil {
+		return "none"
+	}
+	return fmt.Sprint(*p)
 }
 
 func TestValidateClears(t *testing.T) {
