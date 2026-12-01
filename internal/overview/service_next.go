@@ -12,6 +12,7 @@ import (
 	"github.com/ovander/tenure-api/internal/invariant"
 	"github.com/ovander/tenure-api/internal/lease"
 	"github.com/ovander/tenure-api/internal/period"
+	"github.com/ovander/tenure-api/internal/portfolio"
 )
 
 // nextHorizonDays bounds the calendar read for a hub's next date: a product
@@ -27,7 +28,10 @@ func blockersOf(bs []lease.Blocker) []BlockerOf {
 }
 
 // diagnosticBlockers are the diagnostic blockers of the given assets today,
-// the lease rules' (missing, expired, DPE class).
+// the lease rules' (missing, expired, DPE class). Each asset is checked as
+// a lease of it would be: a box with the dwelling it is attached to only when
+// a lease in preparation or in force holds both, as the dwelling's ERP then
+// covers it (#360); otherwise alone, needing its own.
 func (s Service) diagnosticBlockers(ctx context.Context, ids []uuid.UUID, today period.Date) ([]BlockerOf, error) {
 	if len(ids) == 0 {
 		return nil, nil
@@ -40,17 +44,83 @@ func (s Service) diagnosticBlockers(ctx context.Context, ids []uuid.UUID, today 
 	if err != nil {
 		return nil, err
 	}
-	ds, err := s.Portfolio.DiagnosticsInTx(ctx, ids)
+	letWith, err := s.letWithParent(ctx, as)
 	if err != nil {
 		return nil, err
 	}
-	errs, err := lease.CheckDiagnostics(as, ds, today, ps)
+	all := append([]uuid.UUID{}, ids...)
+	for _, p := range letWith {
+		if !slices.Contains(all, p) {
+			all = append(all, p)
+		}
+	}
+	parents := map[uuid.UUID]portfolio.AssetView{}
+	if len(all) > len(ids) {
+		extra, err := s.Portfolio.AssetsInTx(ctx, all[len(ids):])
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range extra {
+			parents[p.ID] = p
+		}
+	}
+	for _, a := range as {
+		parents[a.ID] = a
+	}
+	ds, err := s.Portfolio.DiagnosticsInTx(ctx, all)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]BlockerOf, 0, len(errs))
-	for _, e := range errs {
-		out = append(out, BlockerOf{Type: e.Type, AssetID: e.Subject.AssetID, Ref: e.Subject.Diagnostic})
+	var out []BlockerOf
+	for _, a := range as {
+		set := []portfolio.AssetView{a}
+		if p, ok := letWith[a.ID]; ok {
+			if pv, ok := parents[p]; ok {
+				set = append(set, pv)
+			}
+		}
+		errs, err := lease.CheckDiagnostics(set, ds, today, ps)
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range errs {
+			if e.Subject.AssetID == a.ID.String() {
+				out = append(out, BlockerOf{Type: e.Type, AssetID: e.Subject.AssetID, Ref: e.Subject.Diagnostic})
+			}
+		}
+	}
+	return out, nil
+}
+
+// letWithParent maps each box among assets to the dwelling it is attached
+// to, when a draft, active or noticed lease holds both.
+func (s Service) letWithParent(ctx context.Context, assets []portfolio.AssetView) (map[uuid.UUID]uuid.UUID, error) {
+	out := map[uuid.UUID]uuid.UUID{}
+	boxes := false
+	for _, a := range assets {
+		boxes = boxes || a.ParentAssetID != nil
+	}
+	if !boxes {
+		return out, nil
+	}
+	byLease, err := s.Repo.LeaseAssetIDs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ls, err := s.Repo.Leases(ctx, "draft", "active", "notice")
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range assets {
+		if a.ParentAssetID == nil {
+			continue
+		}
+		for _, l := range ls {
+			if in := byLease[l.ID]; containsID(in, a.ID) && containsID(in, *a.ParentAssetID) {
+				out[a.ID] = *a.ParentAssetID
+				break
+			}
+		}
 	}
 	return out, nil
 }
@@ -208,21 +278,9 @@ func (s Service) NextFor(ctx context.Context, p *auth.Principal, requestID strin
 				return invariant.ErrNotFound
 			}
 			na := &NextAsset{ID: assetID.String()}
-			// A box is checked with the dwelling it is attached to, whose ERP
-			// covers it at the same address (#360); only its own blockers count.
-			ids := []uuid.UUID{*assetID}
-			if as[0].ParentAssetID != nil {
-				ids = append(ids, *as[0].ParentAssetID)
-			}
-			checked, err := s.diagnosticBlockers(ctx, ids, today)
+			all, err := s.diagnosticBlockers(ctx, []uuid.UUID{*assetID}, today)
 			if err != nil {
 				return err
-			}
-			var all []BlockerOf
-			for _, b := range checked {
-				if b.AssetID == na.ID {
-					all = append(all, b)
-				}
 			}
 			byLease, err := s.Repo.LeaseAssetIDs(ctx)
 			if err != nil {

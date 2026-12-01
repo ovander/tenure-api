@@ -160,13 +160,24 @@ func TestOverviewSetupNext(t *testing.T) {
 	if n := getNext("asset_id=" + a1.ID); n.has("lease_create") || n.has("diagnostic_missing") {
 		t.Errorf("a let asset with its diagnostics %+v", n)
 	}
-	// A box attached to that flat at its address: the flat's ERP covers it,
-	// on the box's own next steps too (#360, Graphify on #361).
+	// A box attached to that flat at its address: the flat's ERP covers it
+	// once it is let with the flat, on the box's next steps and on the
+	// checklist too; before, it still needs its own (#360, Graphify on #361).
 	var bx idv
 	call(t, "POST", "/assets", req{tok: tok, body: map[string]any{"kind": "box", "address": "8 Rue D,  Lyon", "lot": "b1",
 		"parent_asset_id": a1.ID}}).json(t, &bx)
+	if n := getNext("asset_id=" + bx.ID); !n.has("diagnostic_missing") {
+		t.Errorf("an attached box not let with its flat needs its ERP %+v", n)
+	}
+	if v = getSetup(); v.done("diagnostics") {
+		t.Errorf("the checklist of an attached box not let with its flat %+v", v)
+	}
+	superExec(t, `INSERT INTO lease_assets (lease_id, asset_id, owner_id) VALUES ($1, $2, $3)`, l1.ID, bx.ID, owner.ID)
 	if n := getNext("asset_id=" + bx.ID); n.has("diagnostic_missing") {
-		t.Errorf("an attached box whose flat has its ERP %+v", n)
+		t.Errorf("an attached box let with its flat, which has its ERP %+v", n)
+	}
+	if v = getSetup(); !v.done("diagnostics") {
+		t.Errorf("the checklist of an attached box let with its flat %+v", v)
 	}
 
 	// A payment not applied to any rent call.
