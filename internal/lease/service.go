@@ -707,12 +707,43 @@ func validateGuarantee(in *GuaranteeInput) invariant.Fields {
 	if in.ValidFrom != nil && in.ValidTo != nil && in.ValidTo.Before(*in.ValidFrom) {
 		f.Add("valid_to", "La fin de validité précède son début.")
 	}
-	if in.Kind == GuaranteeSurety {
-		if g := guarantorOf(in.Guarantor); g.Name == "" || g.Address == "" {
-			f.Add("guarantor", "Une caution doit avoir un nom et une adresse.")
+	switch coverIncomplete(in.Kind, guarantorOf(in.Guarantor)) {
+	case TypeGuarantorIncomplete:
+		f.Add("guarantor", "Une caution doit avoir un nom et une adresse.")
+	case TypeCoverIncomplete:
+		// A cover in force says who covers it; one being arranged may not yet (#348).
+		if in.Status == StatusValid {
+			if in.Kind == GuaranteeVisale {
+				f.Add("guarantor", "Une garantie Visale valide doit indiquer son numéro de visa.")
+			} else {
+				f.Add("guarantor", "Une assurance loyers impayés valide doit indiquer son assureur et son numéro de contrat.")
+			}
 		}
 	}
 	return f
+}
+
+// coverIncomplete names what a guarantee lacks to say who stands behind it
+// (RENT-SPEC-008, Q-72): a surety its guarantor's name and address
+// (TypeGuarantorIncomplete), Visale its visa number and a rent insurance its
+// insurer and policy (TypeCoverIncomplete); "" when nothing is missing.
+func coverIncomplete(k GuaranteeKind, g Guarantor) string {
+	blank := func(s string) bool { return strings.TrimSpace(s) == "" }
+	switch k {
+	case GuaranteeSurety:
+		if blank(g.Name) || blank(g.Address) {
+			return TypeGuarantorIncomplete
+		}
+	case GuaranteeVisale:
+		if blank(g.VisaNumber) {
+			return TypeCoverIncomplete
+		}
+	case GuaranteeInsurance:
+		if blank(g.Insurer) || blank(g.Policy) {
+			return TypeCoverIncomplete
+		}
+	}
+	return ""
 }
 
 // checkGuarantee applies the combination rules to the lease's guarantees

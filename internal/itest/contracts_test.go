@@ -157,7 +157,12 @@ func TestContracts(t *testing.T) {
 		call(t, "POST", "/leases/"+l1.ID+"/guarantees", req{tok: tokG, body: map[string]any{"kind": "deposit", "amount_cents": cap,
 			"valid_from": today().String()}}).json(t, &deposit)
 		// A student may have a surety alongside a rent insurance; Visale replaces a surety.
-		call(t, "POST", "/leases/"+l2.ID+"/guarantees", req{tok: tokG, body: map[string]any{"kind": "insurance", "status": "valid"}})
+		// A rent insurance in force names its insurer and policy (#348).
+		if r := call(t, "POST", "/leases/"+l2.ID+"/guarantees", req{tok: tokG, body: map[string]any{"kind": "insurance", "status": "valid"}}); r.Status != 422 {
+			t.Errorf("insurance without insurer nor policy: %d %s", r.Status, r.Body)
+		}
+		call(t, "POST", "/leases/"+l2.ID+"/guarantees", req{tok: tokG, body: map[string]any{"kind": "insurance", "status": "valid",
+			"guarantor": map[string]any{"insurer": "Assureur Y", "policy": "GLI-001"}}})
 		if r := call(t, "POST", "/leases/"+l2.ID+"/guarantees", req{tok: tokG, body: map[string]any{"kind": "surety", "amount_cents": 500000,
 			"guarantor": map[string]any{"name": "Paul Moreau", "address": "2 rue Z", "solidary": true}}}); r.Status != 201 {
 			t.Fatalf("student surety with insurance: %d %s", r.Status, r.Body)

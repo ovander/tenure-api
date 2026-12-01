@@ -216,9 +216,9 @@ func (s Service) generationBlockers(ctx context.Context, f contractFacts) ([]*in
 	}
 	out = append(out, gerrs...)
 	for _, g := range f.guarantees {
-		if g.Kind == string(GuaranteeSurety) && GuaranteeFact(guaranteeFacts([]guaranteeRow{g})[0]).live() {
-			if gg := guarantorOf(g.Guarantor); gg.Name == "" || gg.Address == "" {
-				out = append(out, invariant.New(TypeGuarantorIncomplete, g.ID.String()))
+		if GuaranteeFact(guaranteeFacts([]guaranteeRow{g})[0]).live() {
+			if t := coverIncomplete(GuaranteeKind(g.Kind), guarantorOf(g.Guarantor)); t != "" {
+				out = append(out, invariant.New(t, g.ID.String()))
 			}
 		}
 	}
