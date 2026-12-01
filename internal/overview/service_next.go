@@ -208,9 +208,21 @@ func (s Service) NextFor(ctx context.Context, p *auth.Principal, requestID strin
 				return invariant.ErrNotFound
 			}
 			na := &NextAsset{ID: assetID.String()}
-			all, err := s.diagnosticBlockers(ctx, []uuid.UUID{*assetID}, today)
+			// A box is checked with the dwelling it is attached to, whose ERP
+			// covers it at the same address (#360); only its own blockers count.
+			ids := []uuid.UUID{*assetID}
+			if as[0].ParentAssetID != nil {
+				ids = append(ids, *as[0].ParentAssetID)
+			}
+			checked, err := s.diagnosticBlockers(ctx, ids, today)
 			if err != nil {
 				return err
+			}
+			var all []BlockerOf
+			for _, b := range checked {
+				if b.AssetID == na.ID {
+					all = append(all, b)
+				}
 			}
 			byLease, err := s.Repo.LeaseAssetIDs(ctx)
 			if err != nil {

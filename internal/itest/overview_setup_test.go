@@ -160,6 +160,14 @@ func TestOverviewSetupNext(t *testing.T) {
 	if n := getNext("asset_id=" + a1.ID); n.has("lease_create") || n.has("diagnostic_missing") {
 		t.Errorf("a let asset with its diagnostics %+v", n)
 	}
+	// A box attached to that flat at its address: the flat's ERP covers it,
+	// on the box's own next steps too (#360, Graphify on #361).
+	var bx idv
+	call(t, "POST", "/assets", req{tok: tok, body: map[string]any{"kind": "box", "address": "8 Rue D,  Lyon", "lot": "b1",
+		"parent_asset_id": a1.ID}}).json(t, &bx)
+	if n := getNext("asset_id=" + bx.ID); n.has("diagnostic_missing") {
+		t.Errorf("an attached box whose flat has its ERP %+v", n)
+	}
 
 	// A payment not applied to any rent call.
 	if r := call(t, "POST", "/payments", req{tok: tok, body: map[string]any{"lease_id": l1.ID, "paid_on": today().String(),
