@@ -97,6 +97,11 @@ func TestValidate(t *testing.T) {
 			Check{Event: EventCreation, AsOf: asOf, Previous: prev}, []string{TypeRelocationExceeded}},
 		{"relocation rule met", Lease{RentCents: 60624, Assets: []portfolio.Asset{flat("A", true, 4000, o1)}},
 			Check{Event: EventCreation, AsOf: asOf, Previous: prev}, nil},
+		// A rent declared for a previous lease outside Tenure is the limit as it is (#364).
+		{"declared previous rent bites, not revised", Lease{RentCents: 60001, Assets: []portfolio.Asset{flat("A", true, 4000, o1)}},
+			Check{Event: EventCreation, AsOf: asOf, Previous: &Previous{RentCents: 60000, Declared: true}}, []string{TypeRelocationExceeded}},
+		{"declared previous rent met", Lease{RentCents: 60000, Assets: []portfolio.Asset{flat("A", true, 4000, o1)}},
+			Check{Event: EventCreation, AsOf: asOf, Previous: &Previous{RentCents: 60000, Declared: true}}, nil},
 		{"works exemption lifts the relocation rule", Lease{RentCents: 75000, RentExemption: ExemptionWorks, Assets: []portfolio.Asset{flat("A", true, 4000, o1)}},
 			Check{Event: EventCreation, AsOf: asOf, Previous: prev}, nil},
 		{"exemption does not lift the ceiling", Lease{RentCents: 85000, RentExemption: ExemptionUnderValued, Assets: []portfolio.Asset{flat("A", true, 4000, o1)}},

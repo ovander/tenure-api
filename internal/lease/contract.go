@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"sort"
 	"strconv"
@@ -200,6 +201,17 @@ func (s Service) generationBlockers(ctx context.Context, f contractFacts) ([]*in
 	out, err := s.rules(ctx, f.lease, f.st.lease.ID, f.view.AssetIDs)
 	if err != nil {
 		return nil, err
+	}
+	unknown, err := s.previousRentUnknown(ctx, f.lease, f.st.lease.ID, f.view.AssetIDs, f.ps)
+	if err != nil {
+		return nil, err
+	}
+	if unknown {
+		pr, err := f.ps.PreviousRent(f.lease.StartOn)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, invariant.New(TypeRelocationPreviousUnknown, fmt.Sprintf("vacancy_months %d", pr.VacancyMonths)))
 	}
 	if strings.TrimSpace(f.owner.LegalName) == "" || strings.TrimSpace(f.owner.Address) == "" {
 		out = append(out, invariant.New(TypeOwnerIncomplete, ""))
@@ -467,6 +479,8 @@ func (s Service) GenerateContract(ctx context.Context, p *auth.Principal, reques
 			if ok {
 				c := money.Cents(prev.RentCents)
 				previous = &c
+			} else if f.lease.PreviousRentCents != nil {
+				previous = f.lease.PreviousRentCents
 			}
 		}
 		rule, err := f.ps.Diagnostics(f.today)

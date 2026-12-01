@@ -896,6 +896,15 @@ Decided:
 - the owner sets the flag; the list of communes is not encoded, and the help text points to
   service-public.fr's simulator. The one-month notice of a tenant in a zone tendue is not computed
   by tenure (no notice dates are), so it is not modelled yet;
+- a previous lease outside Tenure (owner decision 2026-12-01, #364): the owner gives the
+  previous tenant's last rent on the lease (`previous_rent_cents`), or declares no tenant over the
+  vacancy of `rent_control.previous_rent` (`no_recent_tenant`); until then a lease other than a
+  box cannot generate its contract (`lease/relocation-previous-rent-unknown`), a draft can still
+  be saved. The declared rent is the limit as it is, without an IRL revision, since the date of
+  its last revision is not recorded (the conservative reading); the exemptions still lift it, and
+  the contract states it. A listing of an asset with no previous lease in Tenure gives no
+  relocation warning, having no lease to read it from. The parameter's source cites the loi; the
+  décret's own reference is due at the legal review;
 - fixing it exposed a 500 on every relocation check with a previous lease:
   `LatestIRLOfQuarter` compared a text column with an integer. The integration suite now covers
   the check on a tense asset.
