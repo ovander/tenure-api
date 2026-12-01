@@ -555,7 +555,11 @@ and an added box. Provisional:
   grows, but never after a rent change;
 - a surety needs the guarantor's name and address. The guarantor object reads name, address,
   legal_person and solidary (default true) for a surety, visa_number for Visale, and insurer and
-  policy for an insurance.
+  policy for an insurance;
+- a cover says who stands behind it (#348): a rent insurance saved as valid needs its insurer and
+  policy, Visale saved as valid its visa number (422 on the write; one held, being arranged, may
+  lack them), and a live cover that lacks them blocks the contract
+  (`guarantee/cover-incomplete`), as a surety without name or address does.
 
 **Needs answer:** Visale combined with a rent insurance is allowed for now. The spec is silent, and
 Action Logement's conditions may forbid it.
