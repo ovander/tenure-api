@@ -46,6 +46,9 @@ type NextAsset struct {
 	ID string `json:"id"`
 	// Let says a running lease covers it.
 	Let bool `json:"let,omitempty"`
+	// Draft says a draft lease of it is in preparation: its steps are the
+	// draft's, not a new lease (#356).
+	Draft bool `json:"draft,omitempty"`
 	// Diagnostics are its diagnostic blockers: missing, expired, DPE class.
 	Diagnostics []BlockerOf `json:"diagnostics,omitempty"`
 	// DraftWithoutLayout is a draft lease of the asset while the asset has
@@ -236,7 +239,7 @@ func Next(f NextFacts) NextView {
 				add(Anomaly{Kind: ActListing, Severity: SeverityToAct, AssetID: a.ID, Ref: r.ListingID})
 			}
 		}
-		if !a.Let {
+		if !a.Let && !a.Draft {
 			add(Anomaly{Kind: ActLeaseCreate, Severity: SeverityToAct, AssetID: a.ID})
 		}
 		if a.DraftWithoutLayout != "" {

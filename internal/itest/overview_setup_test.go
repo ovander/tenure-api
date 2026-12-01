@@ -134,8 +134,8 @@ func TestOverviewSetupNext(t *testing.T) {
 	if len(n.Actions) == 0 || n.Actions[0].Kind != "blocker" || !n.has("contract_generate") || n.has("lease_blocked") {
 		t.Errorf("the draft's next steps %+v", n)
 	}
-	if n := getNext("asset_id=" + a1.ID); !n.has("layout") {
-		t.Errorf("a draft of an asset without a layout %+v", n)
+	if n := getNext("asset_id=" + a1.ID); !n.has("layout") || n.has("lease_create") {
+		t.Errorf("a draft of an asset without a layout, no other lease to create (#356) %+v", n)
 	}
 	var m overviewView
 	call(t, "GET", "/overview/month", req{tok: tok}).json(t, &m)
