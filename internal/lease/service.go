@@ -180,9 +180,9 @@ func scoped(p *auth.Principal, requestID string) (db.Scope, error) {
 func view(st stored) View {
 	l := st.lease
 	v := View{ID: l.ID, State: State(l.State), Version: l.Version, CreatedAt: l.CreatedAt, UpdatedAt: l.UpdatedAt, Input: Input{
-		Kind: Kind(l.Kind), StartOn: period.FromTime(l.StartOn), TermMonths: l.TermMonths, RentCents: l.RentCents,
-		ProvisionCents: l.ProvisionCents, DepositCents: l.DepositCents, DueDay: l.DueDay, IRLRefQuarter: l.IRLRefQuarter,
-		IRLRefValue: l.IRLRefValue, RevisionMonth: l.RevisionMonth, Clauses: l.Clauses,
+		Kind: Kind(l.Kind), StartOn: period.FromTime(l.StartOn), TermMonths: int(l.TermMonths), RentCents: l.RentCents,
+		ProvisionCents: l.ProvisionCents, DepositCents: l.DepositCents, DueDay: l.DueDay, IRLRefQuarter: string(l.IRLRefQuarter),
+		IRLRefValue: int64(l.IRLRefValue), RevisionMonth: int(l.RevisionMonth), Clauses: l.Clauses,
 		AssetIDs: []uuid.UUID{}, Tenants: []TenantLink{}, RentBreakdown: []RentPart{}}}
 	if l.EndOn != nil {
 		d := period.FromTime(*l.EndOn)
@@ -242,7 +242,10 @@ func validateInput(in *Input) invariant.Fields {
 	if in.EndOn != nil && !in.StartOn.IsZero() && in.EndOn.Before(in.StartOn) {
 		f.Add("end_on", "La date de fin précède la date de début.")
 	}
-	if in.TermMonths <= 0 {
+	// A box lease, under the civil code, may have no fixed term (owner
+	// decision, #362): 0 says none. Every other kind needs one.
+	switch {
+	case in.TermMonths < 0, in.TermMonths == 0 && in.Kind != KindBox:
 		f.Add("term_months", "La durée doit être positive.")
 	}
 	if in.RentCents < 0 {
@@ -257,14 +260,19 @@ func validateInput(in *Input) invariant.Fields {
 	if in.DueDay < 1 || in.DueDay > 28 {
 		f.Add("due_day", "Le jour d’échéance doit être compris entre 1 et 28.")
 	}
-	if y, q, ok := strings.Cut(in.IRLRefQuarter, "-Q"); !ok || len(y) != 4 || len(q) != 1 || q < "1" || q > "4" {
-		f.Add("irl_ref_quarter", "Trimestre attendu au format AAAA-Qn (2025-Q2).")
-	}
-	if in.IRLRefValue <= 0 {
-		f.Add("irl_ref_value", "L’indice de référence doit être positif (en centièmes).")
-	}
-	if in.RevisionMonth < 1 || in.RevisionMonth > 12 {
-		f.Add("revision_month", "Le mois de révision doit être compris entre 1 et 12.")
+	// A box lease may have no IRL revision clause (#362): its reference,
+	// value and revision month are then all empty; given, they go together.
+	noClause := in.Kind == KindBox && in.IRLRefQuarter == "" && in.IRLRefValue == 0 && in.RevisionMonth == 0
+	if !noClause {
+		if y, q, ok := strings.Cut(in.IRLRefQuarter, "-Q"); !ok || len(y) != 4 || len(q) != 1 || q < "1" || q > "4" {
+			f.Add("irl_ref_quarter", "Trimestre attendu au format AAAA-Qn (2025-Q2).")
+		}
+		if in.IRLRefValue <= 0 {
+			f.Add("irl_ref_value", "L’indice de référence doit être positif (en centièmes).")
+		}
+		if in.RevisionMonth < 1 || in.RevisionMonth > 12 {
+			f.Add("revision_month", "Le mois de révision doit être compris entre 1 et 12.")
+		}
 	}
 	if len(in.Clauses) == 0 {
 		in.Clauses = json.RawMessage("[]")
@@ -368,24 +376,30 @@ func (s Service) rules(ctx context.Context, l Lease, id uuid.UUID, assetIDs []uu
 			return nil, err
 		}
 		if ok {
-			q, _ := strconv.Atoi(prev.IRLRefQuarter[len(prev.IRLRefQuarter)-1:])
+			ref := string(prev.IRLRefQuarter)
+			if ref == "" {
+				// A previous box lease without a revision clause gives no index (#362).
+				return []*invariant.Error{invariant.New(TypeRelocationIndex, "")}, nil
+			}
+			q, _ := strconv.Atoi(ref[len(ref)-1:])
 			latest, found, err := s.Params.LatestIRLOfQuarter(ctx, q)
 			if err != nil {
 				return nil, err
 			}
 			if !found {
-				return []*invariant.Error{invariant.New(TypeRelocationIndex, prev.IRLRefQuarter)}, nil
+				return []*invariant.Error{invariant.New(TypeRelocationIndex, ref)}, nil
 			}
-			c.Previous = &Previous{RentCents: money.Cents(prev.RentCents), IRLRefValue: prev.IRLRefValue, IRLLatestValue: latest.Value}
+			c.Previous = &Previous{RentCents: money.Cents(prev.RentCents), IRLRefValue: int64(prev.IRLRefValue), IRLLatestValue: latest.Value}
 		}
 	}
 	return Validate(l, c, ps)
 }
 
 func rowFrom(id, owner uuid.UUID, in Input) (stored, error) {
-	l := leaseRow{ID: id, OwnerID: owner, Kind: string(in.Kind), StartOn: in.StartOn.Time(), TermMonths: in.TermMonths,
+	l := leaseRow{ID: id, OwnerID: owner, Kind: string(in.Kind), StartOn: in.StartOn.Time(), TermMonths: db.ZeroNullInt(in.TermMonths),
 		RentCents: in.RentCents, ProvisionCents: in.ProvisionCents, DepositCents: in.DepositCents, DueDay: in.DueDay,
-		IRLRefQuarter: in.IRLRefQuarter, IRLRefValue: in.IRLRefValue, RevisionMonth: in.RevisionMonth, Clauses: in.Clauses}
+		IRLRefQuarter: db.ZeroNullString(in.IRLRefQuarter), IRLRefValue: db.ZeroNullInt(in.IRLRefValue), RevisionMonth: db.ZeroNullInt(in.RevisionMonth),
+		Clauses: in.Clauses}
 	if in.EndOn != nil {
 		t := in.EndOn.Time()
 		l.EndOn = &t
@@ -1011,15 +1025,20 @@ func (s Service) RelocationInTx(ctx context.Context, assets []uuid.UUID, start p
 	if err != nil || !ok {
 		return Relocation{}, err
 	}
-	q, _ := strconv.Atoi(prev.IRLRefQuarter[len(prev.IRLRefQuarter)-1:])
+	ref := string(prev.IRLRefQuarter)
+	if ref == "" {
+		// A previous box lease without a revision clause gives no index (#362).
+		return Relocation{}, nil
+	}
+	q, _ := strconv.Atoi(ref[len(ref)-1:])
 	latest, found, err := s.Params.LatestIRLOfQuarter(ctx, q)
 	if err != nil {
 		return Relocation{}, err
 	}
-	if !found || prev.IRLRefValue <= 0 || latest.Value <= 0 {
+	if !found || int64(prev.IRLRefValue) <= 0 || latest.Value <= 0 {
 		return Relocation{Applies: true, IndexMissing: true}, nil
 	}
-	limit, err := money.MulDivHalfUp(money.Cents(prev.RentCents), latest.Value, prev.IRLRefValue)
+	limit, err := money.MulDivHalfUp(money.Cents(prev.RentCents), latest.Value, int64(prev.IRLRefValue))
 	if err != nil {
 		return Relocation{}, err
 	}

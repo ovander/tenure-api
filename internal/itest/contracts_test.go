@@ -67,6 +67,39 @@ func TestContracts(t *testing.T) {
 			"clauses": []map[string]any{{"code": "insurance_certificate"}}}
 	}
 
+	t.Run("box lease without term nor revision", func(t *testing.T) {
+		// A box let alone has a free term and an optional IRL clause (#362).
+		var b4, bl idv
+		call(t, "POST", "/assets", req{tok: tokG, body: map[string]any{"kind": "box", "address": "4 place Bellecour, Lyon", "lot": "b4"}}).json(t, &b4)
+		in := body("box", 0, worker.ID, b4.ID)
+		for _, k := range []string{"term_months", "irl_ref_quarter", "irl_ref_value", "revision_month"} {
+			delete(in, k)
+		}
+		r := call(t, "POST", "/leases", req{tok: tokG, body: in})
+		if r.Status != 201 {
+			t.Fatalf("box lease without term: %d %s", r.Status, r.Body)
+		}
+		r.json(t, &bl)
+		var got struct {
+			TermMonths    int    `json:"term_months"`
+			IRLRefQuarter string `json:"irl_ref_quarter"`
+		}
+		call(t, "GET", "/leases/"+bl.ID, req{tok: tokG}).json(t, &got)
+		if got.TermMonths != 0 || got.IRLRefQuarter != "" {
+			t.Errorf("read back: %+v", got)
+		}
+		for _, path := range []string{"/leases/" + bl.ID + "/blockers", "/calendar?from=" + today().String() + "&to=" + today().AddMonths(24).String()} {
+			if r := call(t, "GET", path, req{tok: tokG}); r.Status != 200 {
+				t.Errorf("%s: %d %s", path, r.Status, r.Body)
+			}
+		}
+		// Half a clause is refused; another kind still needs a term.
+		in["irl_ref_quarter"] = "2025-Q2"
+		if r := call(t, "POST", "/leases", req{tok: tokG, body: in}); r.Status != 422 {
+			t.Errorf("half a revision clause: %d %s", r.Status, r.Body)
+		}
+	})
+
 	t.Run("deposit cap", func(t *testing.T) {
 		audited(t, seen, "POST /leases", 422, func() resp {
 			r := call(t, "POST", "/leases", req{tok: tokG, body: body("unfurnished", cap+1, worker.ID, apt.ID, box.ID)})
