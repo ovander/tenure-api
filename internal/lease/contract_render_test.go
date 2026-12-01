@@ -123,3 +123,58 @@ func TestOtherLeaseDocumentsRender(t *testing.T) {
 		}
 	}
 }
+
+// A box lease without a term reads « durée indéterminée », and one without an
+// IRL reference has no revision clause (#362); with them, it keeps both.
+func TestContractBoxWithoutTermNorRevision(t *testing.T) {
+	d := document.ContractData{Number: "CT-X-2026-0002", IssuedOn: period.NewDate(2026, 12, 1), Kind: "box",
+		Owner:   document.Party{Name: "Propriétaire A", Address: "1 rue de Lyon"},
+		Tenants: []document.ContractTenant{{Name: "Jeanne Dupont", Solidary: true}},
+		Assets:  []document.ContractAsset{{Kind: "box", Address: "2 rue de Lyon", Lot: "31"}},
+		StartOn: period.NewDate(2026, 12, 1), RentCents: 8000, DueDay: 1}
+	html := render(t, document.ClassContract, ContractTemplate, d)
+	if !strings.Contains(html, "durée indéterminée") || strings.Contains(html, "durée de 0 mois") {
+		t.Errorf("box without a term: %s", between(html, "prend effet", "</p>"))
+	}
+	if strings.Contains(html, "Révision :") {
+		t.Errorf("box without an IRL reference states a revision")
+	}
+	d.TermMonths, d.IRLRefQuarter, d.IRLRefValue, d.RevisionMonth = 12, "2025-Q2", 14668, 12
+	html = render(t, document.ClassContract, ContractTemplate, d)
+	if !strings.Contains(html, "durée de 12 mois") || !strings.Contains(html, "Révision :") {
+		t.Errorf("box with a term and a clause lost them")
+	}
+}
+
+func between(s, from, to string) string {
+	i := strings.Index(s, from)
+	if i < 0 {
+		return ""
+	}
+	j := strings.Index(s[i:], to)
+	if j < 0 {
+		return s[i:]
+	}
+	return s[i : i+j]
+}
+
+// A surety act on a box lease without a term nor an IRL clause states an
+// indefinite term and no revision (Graphify, #363); with them, it keeps both.
+func TestSuretyBoxWithoutTermNorRevision(t *testing.T) {
+	on := period.NewDate(2026, 12, 1)
+	d := document.SuretyData{Number: "CA-X-2026-0002", IssuedOn: on, Owner: document.Party{Name: "Propriétaire A", Address: "1 rue de Lyon"},
+		Tenants: []string{"Jeanne"}, Assets: []string{"Box 31"}, Guarantor: document.Party{Name: "Marie Dupont", Address: "3 rue"},
+		MaxAmountCents: 200000, StartOn: on, RentCents: 8000}
+	html := render(t, "surety", SuretyTemplate, d)
+	if !strings.Contains(html, "durée indéterminée") || strings.Contains(html, "durée de 0 mois") {
+		t.Errorf("surety without a term: %s", between(html, "caution déclare", "</p>"))
+	}
+	if strings.Contains(html, "révisé") {
+		t.Errorf("surety without an IRL clause states a revision: %s", between(html, "Le loyer mensuel", "</p>"))
+	}
+	d.TermMonths, d.IRLRefQuarter, d.RevisionMonth = 12, "2025-Q2", 12
+	html = render(t, "surety", SuretyTemplate, d)
+	if !strings.Contains(html, "durée de 12 mois") || !strings.Contains(html, "révisé chaque année") {
+		t.Errorf("surety with a term and a clause lost them")
+	}
+}

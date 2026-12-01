@@ -122,3 +122,61 @@ func (a *TextArray) Scan(src any) error {
 	*a = out
 	return nil
 }
+
+// ZeroNullInt maps a nullable integer column to an int64 whose 0 means none:
+// NULL scans as 0 and 0 is written as NULL (a box lease's term or revision
+// month, #362).
+type ZeroNullInt int64
+
+// Value implements driver.Valuer.
+func (z ZeroNullInt) Value() (driver.Value, error) {
+	if z == 0 {
+		return nil, nil
+	}
+	return int64(z), nil
+}
+
+// Scan implements sql.Scanner.
+func (z *ZeroNullInt) Scan(src any) error {
+	switch v := src.(type) {
+	case nil:
+		*z = 0
+	case int64:
+		*z = ZeroNullInt(v)
+	case int32:
+		*z = ZeroNullInt(v)
+	case int:
+		*z = ZeroNullInt(v)
+	default:
+		return fmt.Errorf("db: cannot scan %T into ZeroNullInt", src)
+	}
+	return nil
+}
+
+// ZeroNullString maps a nullable text or char column to a string whose ""
+// means none: NULL scans as "", "" is written as NULL, and a char column's
+// padding is trimmed (a box lease's IRL reference, #362).
+type ZeroNullString string
+
+// Value implements driver.Valuer.
+func (z ZeroNullString) Value() (driver.Value, error) {
+	if z == "" {
+		return nil, nil
+	}
+	return string(z), nil
+}
+
+// Scan implements sql.Scanner.
+func (z *ZeroNullString) Scan(src any) error {
+	switch v := src.(type) {
+	case nil:
+		*z = ""
+	case string:
+		*z = ZeroNullString(strings.TrimRight(v, " "))
+	case []byte:
+		*z = ZeroNullString(strings.TrimRight(string(v), " "))
+	default:
+		return fmt.Errorf("db: cannot scan %T into ZeroNullString", src)
+	}
+	return nil
+}
