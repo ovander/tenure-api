@@ -21285,6 +21285,15 @@
                         }
                     ]
                 },
+                "no_recent_tenant": {
+                    "description": "NoRecentTenant declares that the dwelling had no tenant for longer than\nthe vacancy of rent_control.previous_rent, so no previous rent applies;\nit excludes PreviousRentCents.",
+                    "type": "boolean"
+                },
+                "previous_rent_cents": {
+                    "description": "PreviousRentCents is the previous tenant's last rent, which the owner\ngives when the previous lease is not in Tenure: in a zone tendue it caps\nthe new rent (relocation rule, #364).",
+                    "type": "integer",
+                    "example": 65000
+                },
                 "provision_cents": {
                     "type": "integer"
                 },
@@ -22163,6 +22172,15 @@
                             "$ref": "#/definitions/lease.MobilityReason"
                         }
                     ]
+                },
+                "no_recent_tenant": {
+                    "description": "NoRecentTenant declares that the dwelling had no tenant for longer than\nthe vacancy of rent_control.previous_rent, so no previous rent applies;\nit excludes PreviousRentCents.",
+                    "type": "boolean"
+                },
+                "previous_rent_cents": {
+                    "description": "PreviousRentCents is the previous tenant's last rent, which the owner\ngives when the previous lease is not in Tenure: in a zone tendue it caps\nthe new rent (relocation rule, #364).",
+                    "type": "integer",
+                    "example": 65000
                 },
                 "provision_cents": {
                     "type": "integer"

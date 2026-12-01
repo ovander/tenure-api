@@ -51,7 +51,15 @@ type Input struct {
 	IRLRefValue    int64          `json:"irl_ref_value" example:"14668"`
 	RevisionMonth  int            `json:"revision_month"`
 	RentExemption  *RentExemption `json:"rent_exemption" enums:"works,under_valued"`
-	RentBreakdown  []RentPart     `json:"rent_breakdown"`
+	// PreviousRentCents is the previous tenant's last rent, which the owner
+	// gives when the previous lease is not in Tenure: in a zone tendue it caps
+	// the new rent (relocation rule, #364).
+	PreviousRentCents *int64 `json:"previous_rent_cents" example:"65000"`
+	// NoRecentTenant declares that the dwelling had no tenant for longer than
+	// the vacancy of rent_control.previous_rent, so no previous rent applies;
+	// it excludes PreviousRentCents.
+	NoRecentTenant bool       `json:"no_recent_tenant"`
+	RentBreakdown  []RentPart `json:"rent_breakdown"`
 	// Clauses are special clauses picked by code from the vetted list:
 	// [{"code": "boiler_servicing"}] (RENT-SPEC-008).
 	Clauses json.RawMessage `json:"clauses" swaggertype:"array,object"`
@@ -183,6 +191,7 @@ func view(st stored) View {
 		Kind: Kind(l.Kind), StartOn: period.FromTime(l.StartOn), TermMonths: int(l.TermMonths), RentCents: l.RentCents,
 		ProvisionCents: l.ProvisionCents, DepositCents: l.DepositCents, DueDay: l.DueDay, IRLRefQuarter: string(l.IRLRefQuarter),
 		IRLRefValue: int64(l.IRLRefValue), RevisionMonth: int(l.RevisionMonth), Clauses: l.Clauses,
+		PreviousRentCents: l.PreviousRentCents, NoRecentTenant: l.NoRecentTenant,
 		AssetIDs: []uuid.UUID{}, Tenants: []TenantLink{}, RentBreakdown: []RentPart{}}}
 	if l.EndOn != nil {
 		d := period.FromTime(*l.EndOn)
@@ -250,6 +259,12 @@ func validateInput(in *Input) invariant.Fields {
 	}
 	if in.RentCents < 0 {
 		f.Add("rent_cents", "Le loyer ne peut pas être négatif.")
+	}
+	switch {
+	case in.PreviousRentCents != nil && *in.PreviousRentCents <= 0:
+		f.Add("previous_rent_cents", "Le loyer du précédent locataire doit être positif.")
+	case in.PreviousRentCents != nil && in.NoRecentTenant:
+		f.Add("previous_rent_cents", "Indiquez le loyer du précédent locataire ou l’absence de locataire, pas les deux.")
 	}
 	if in.ProvisionCents < 0 {
 		f.Add("provision_cents", "La provision ne peut pas être négative.")
@@ -340,6 +355,11 @@ func (s Service) domain(ctx context.Context, id uuid.UUID, in Input, state State
 	if in.RentExemption != nil {
 		l.RentExemption = *in.RentExemption
 	}
+	if in.PreviousRentCents != nil {
+		c := money.Cents(*in.PreviousRentCents)
+		l.PreviousRentCents = &c
+	}
+	l.NoRecentTenant = in.NoRecentTenant
 	for _, p := range in.RentBreakdown {
 		l.RentBreakdown = append(l.RentBreakdown, AssetRent{AssetID: p.AssetID.String(), RentCents: money.Cents(p.RentCents)})
 	}
@@ -371,7 +391,7 @@ func (s Service) rules(ctx context.Context, l Lease, id uuid.UUID, assetIDs []uu
 	}
 	c := Check{Event: EventCreation, AsOf: l.StartOn}
 	if l.TenseZone() {
-		prev, ok, err := s.Repo.PreviousLease(ctx, assetIDs, id, l.StartOn.Time())
+		prev, inTenure, ok, err := s.relocationPrevious(ctx, assetIDs, id, l.StartOn, ps)
 		if err != nil {
 			return nil, err
 		}
@@ -390,16 +410,61 @@ func (s Service) rules(ctx context.Context, l Lease, id uuid.UUID, assetIDs []uu
 				return []*invariant.Error{invariant.New(TypeRelocationIndex, ref)}, nil
 			}
 			c.Previous = &Previous{RentCents: money.Cents(prev.RentCents), IRLRefValue: int64(prev.IRLRefValue), IRLLatestValue: latest.Value}
+		} else if !inTenure && l.PreviousRentCents != nil {
+			// The previous lease is not in Tenure: the rent the owner gave (#364).
+			c.Previous = &Previous{RentCents: *l.PreviousRentCents, Declared: true}
 		}
 	}
 	return Validate(l, c, ps)
+}
+
+// previousRentUnknown reports whether the relocation rule applies to l, a
+// lease of a dwelling in a zone tendue whose previous lease is not in Tenure,
+// while the owner has given neither the previous tenant's rent nor the
+// absence of a tenant over the vacancy of rent_control.previous_rent: its
+// contract cannot be
+// generated until they do (owner decision, #364). A box let alone is a
+// civil-code lease, outside the rule.
+func (s Service) previousRentUnknown(ctx context.Context, l Lease, id uuid.UUID, assetIDs []uuid.UUID, ps params.Set) (bool, error) {
+	if l.Kind == KindBox || !l.TenseZone() || l.PreviousRentCents != nil || l.NoRecentTenant {
+		return false, nil
+	}
+	rule, err := ps.RelocationRule(l.StartOn)
+	if err != nil || !rule.Applies {
+		return false, err
+	}
+	_, inTenure, _, err := s.relocationPrevious(ctx, assetIDs, id, l.StartOn, ps)
+	return !inTenure, err
+}
+
+// relocationPrevious returns the previous lease in Tenure of assets before a
+// lease starting on start (inTenure), and whether its rent still applies
+// (applies): a previous lease that ended longer ago than the vacancy of
+// rent_control.previous_rent caps nothing. Tenure's own dates decide, never
+// the owner's declaration (Graphify, #365).
+func (s Service) relocationPrevious(ctx context.Context, assets []uuid.UUID, exclude uuid.UUID, start period.Date, ps params.Set) (prev leaseRow, inTenure, applies bool, err error) {
+	prev, inTenure, err = s.Repo.PreviousLease(ctx, assets, exclude, start.Time())
+	if err != nil || !inTenure {
+		return prev, inTenure, false, err
+	}
+	if prev.EndOn == nil {
+		return prev, true, true, nil
+	}
+	rule, err := ps.PreviousRent(start)
+	if err != nil {
+		return prev, true, false, err
+	}
+	if rule.VacancyMonths <= 0 {
+		return prev, true, false, fmt.Errorf("lease: rent_control.previous_rent has no vacancy")
+	}
+	return prev, true, start.Before(period.FromTime(*prev.EndOn).AddMonths(rule.VacancyMonths)), nil
 }
 
 func rowFrom(id, owner uuid.UUID, in Input) (stored, error) {
 	l := leaseRow{ID: id, OwnerID: owner, Kind: string(in.Kind), StartOn: in.StartOn.Time(), TermMonths: db.ZeroNullInt(in.TermMonths),
 		RentCents: in.RentCents, ProvisionCents: in.ProvisionCents, DepositCents: in.DepositCents, DueDay: in.DueDay,
 		IRLRefQuarter: db.ZeroNullString(in.IRLRefQuarter), IRLRefValue: db.ZeroNullInt(in.IRLRefValue), RevisionMonth: db.ZeroNullInt(in.RevisionMonth),
-		Clauses: in.Clauses}
+		Clauses: in.Clauses, PreviousRentCents: in.PreviousRentCents, NoRecentTenant: in.NoRecentTenant}
 	if in.EndOn != nil {
 		t := in.EndOn.Time()
 		l.EndOn = &t
@@ -1021,7 +1086,7 @@ func (s Service) RelocationInTx(ctx context.Context, assets []uuid.UUID, start p
 	if err != nil || !rule.Applies {
 		return Relocation{}, err
 	}
-	prev, ok, err := s.Repo.PreviousLease(ctx, assets, uuid.Nil, start.Time())
+	prev, _, ok, err := s.relocationPrevious(ctx, assets, uuid.Nil, start, ps)
 	if err != nil || !ok {
 		return Relocation{}, err
 	}

@@ -14,29 +14,31 @@ import (
 )
 
 type leaseRow struct {
-	ID             uuid.UUID         `gorm:"column:id;primaryKey"`
-	OwnerID        uuid.UUID         `gorm:"column:owner_id"`
-	Kind           string            `gorm:"column:kind"`
-	State          string            `gorm:"column:state"`
-	StartOn        time.Time         `gorm:"column:start_on"`
-	EndOn          *time.Time        `gorm:"column:end_on"`
-	TermMonths     db.ZeroNullInt    `gorm:"column:term_months"`
-	RentCents      int64             `gorm:"column:rent_cents"`
-	ProvisionCents int64             `gorm:"column:provision_cents"`
-	DepositCents   int64             `gorm:"column:deposit_cents"`
-	DueDay         int               `gorm:"column:due_day"`
-	IRLRefQuarter  db.ZeroNullString `gorm:"column:irl_ref_quarter"`
-	IRLRefValue    db.ZeroNullInt    `gorm:"column:irl_ref_value"`
-	RevisionMonth  db.ZeroNullInt    `gorm:"column:revision_month"`
-	RentExemption  *string           `gorm:"column:rent_exemption"`
-	RentBreakdown  json.RawMessage   `gorm:"column:rent_breakdown;type:jsonb"`
-	Clauses        json.RawMessage   `gorm:"column:clauses;type:jsonb"`
-	MobilityReason *string           `gorm:"column:mobility_reason"`
-	Version        int               `gorm:"column:version"`
-	CreatedAt      time.Time         `gorm:"column:created_at"`
-	CreatedBy      string            `gorm:"column:created_by"`
-	UpdatedAt      time.Time         `gorm:"column:updated_at"`
-	UpdatedBy      string            `gorm:"column:updated_by"`
+	ID                uuid.UUID         `gorm:"column:id;primaryKey"`
+	OwnerID           uuid.UUID         `gorm:"column:owner_id"`
+	Kind              string            `gorm:"column:kind"`
+	State             string            `gorm:"column:state"`
+	StartOn           time.Time         `gorm:"column:start_on"`
+	EndOn             *time.Time        `gorm:"column:end_on"`
+	TermMonths        db.ZeroNullInt    `gorm:"column:term_months"`
+	RentCents         int64             `gorm:"column:rent_cents"`
+	ProvisionCents    int64             `gorm:"column:provision_cents"`
+	DepositCents      int64             `gorm:"column:deposit_cents"`
+	DueDay            int               `gorm:"column:due_day"`
+	IRLRefQuarter     db.ZeroNullString `gorm:"column:irl_ref_quarter"`
+	IRLRefValue       db.ZeroNullInt    `gorm:"column:irl_ref_value"`
+	RevisionMonth     db.ZeroNullInt    `gorm:"column:revision_month"`
+	RentExemption     *string           `gorm:"column:rent_exemption"`
+	PreviousRentCents *int64            `gorm:"column:previous_rent_cents"`
+	NoRecentTenant    bool              `gorm:"column:no_recent_tenant"`
+	RentBreakdown     json.RawMessage   `gorm:"column:rent_breakdown;type:jsonb"`
+	Clauses           json.RawMessage   `gorm:"column:clauses;type:jsonb"`
+	MobilityReason    *string           `gorm:"column:mobility_reason"`
+	Version           int               `gorm:"column:version"`
+	CreatedAt         time.Time         `gorm:"column:created_at"`
+	CreatedBy         string            `gorm:"column:created_by"`
+	UpdatedAt         time.Time         `gorm:"column:updated_at"`
+	UpdatedBy         string            `gorm:"column:updated_by"`
 }
 
 func (leaseRow) TableName() string { return "leases" }
@@ -215,6 +217,7 @@ func (Repository) Update(ctx context.Context, s stored, version int) error {
 		"rent_cents": l.RentCents, "provision_cents": l.ProvisionCents, "deposit_cents": l.DepositCents,
 		"due_day": l.DueDay, "irl_ref_quarter": l.IRLRefQuarter, "irl_ref_value": l.IRLRefValue,
 		"revision_month": l.RevisionMonth, "rent_exemption": l.RentExemption, "rent_breakdown": l.RentBreakdown,
+		"previous_rent_cents": l.PreviousRentCents, "no_recent_tenant": l.NoRecentTenant,
 		"clauses": l.Clauses, "mobility_reason": l.MobilityReason, "version": version + 1, "updated_at": l.UpdatedAt, "updated_by": l.UpdatedBy,
 	})
 	if res.Error != nil {
