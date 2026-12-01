@@ -2167,6 +2167,12 @@
                     },
                     {
                         "type": "string",
+                        "description": "a lease's whole trail: its events and those of its guarantees and documents",
+                        "name": "lease_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "description": "first day (YYYY-MM-DD)",
                         "name": "from",
                         "in": "query"
@@ -2256,6 +2262,12 @@
                         "type": "string",
                         "description": "entity id",
                         "name": "entity_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "a lease's whole trail: its events and those of its guarantees and documents",
+                        "name": "lease_id",
                         "in": "query"
                     },
                     {
