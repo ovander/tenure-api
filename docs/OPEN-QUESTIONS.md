@@ -555,7 +555,11 @@ and an added box. Provisional:
   grows, but never after a rent change;
 - a surety needs the guarantor's name and address. The guarantor object reads name, address,
   legal_person and solidary (default true) for a surety, visa_number for Visale, and insurer and
-  policy for an insurance.
+  policy for an insurance;
+- a cover says who stands behind it (#348): a rent insurance saved as valid needs its insurer and
+  policy, Visale saved as valid its visa number (422 on the write; one held, being arranged, may
+  lack them), and a live cover that lacks them blocks the contract
+  (`guarantee/cover-incomplete`), as a surety without name or address does.
 
 **Needs answer:** Visale combined with a rent insurance is allowed for now. The spec is silent, and
 Action Logement's conditions may forbid it.
@@ -1491,6 +1495,9 @@ the asset's vacancy days feeding reporting ». Provisional reading:
     open while it lasts.
   - Overlapping leases count once. The vacant days are counted per calendar year, for reporting
     (RENT-SPEC-016, phase 3).
+  - The dashboard never reads a day no lease covers as occupied (#352): an asset with neither an
+    acquisition date nor a lease is vacant all the days of the year it shows, and one without an
+    acquisition date is vacant before its first lease.
 - **Charges.** `charge.Allocate` already shares the recoverable charges pro rata temporis over
   the leases covering the exercise and leaves the vacancy's share with the owner (Q-15). No charge
   is flagged by hand.
