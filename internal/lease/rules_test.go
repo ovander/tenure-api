@@ -353,9 +353,12 @@ func TestCheckDiagnosticsERPCoversAttachedBox(t *testing.T) {
 		t.Fatal(err)
 	}
 	flatID, otherID, boxID := uuid.New(), uuid.New(), uuid.New()
-	flat := portfolio.AssetView{ID: flatID, AssetInput: portfolio.AssetInput{Kind: portfolio.KindApartment}}
+	flat := portfolio.AssetView{ID: flatID, AssetInput: portfolio.AssetInput{Kind: portfolio.KindApartment, Address: "2 rue de Lyon, 69001 Lyon"}}
 	other := portfolio.AssetView{ID: otherID, AssetInput: portfolio.AssetInput{Kind: portfolio.KindApartment}}
-	box := portfolio.AssetView{ID: boxID, AssetInput: portfolio.AssetInput{Kind: portfolio.KindBox, ParentAssetID: &flatID}}
+	box := portfolio.AssetView{ID: boxID, AssetInput: portfolio.AssetInput{Kind: portfolio.KindBox, Address: " 2 Rue de  Lyon, 69001 LYON", ParentAssetID: &flatID}}
+	// The same parent elsewhere: its ERP covers another parcel (Graphify, #361).
+	farBox := box
+	farBox.Address = "8 avenue Foch, 69006 Lyon"
 	var ds []portfolio.DiagnosticView
 	for _, a := range []uuid.UUID{flatID, otherID} {
 		for _, k := range rule.Required["dwelling"] {
@@ -387,6 +390,7 @@ func TestCheckDiagnosticsERPCoversAttachedBox(t *testing.T) {
 		{"with its dwelling", []portfolio.AssetView{flat, box}, false},
 		{"alone", []portfolio.AssetView{box}, true},
 		{"with another dwelling", []portfolio.AssetView{other, box}, true},
+		{"with its dwelling at another address", []portfolio.AssetView{flat, farBox}, true},
 	} {
 		errs, err := CheckDiagnostics(c.assets, ds, on, ps)
 		if err != nil {

@@ -256,6 +256,13 @@ func worse(a, b string) string {
 	return b
 }
 
+// sameAddress reports whether two free-text addresses are the same, ignoring
+// case and spacing; an empty address matches nothing (fail closed).
+func sameAddress(a, b string) bool {
+	norm := func(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
+	return norm(a) != "" && norm(a) == norm(b)
+}
+
 // CheckDiagnostics returns the diagnostic blockers of the lease's assets on
 // date on (RENT-SPEC-008: a missing mandatory diagnostic, one past its
 // validity, a dwelling without a DPE class or below the minimum class to be
@@ -270,15 +277,19 @@ func CheckDiagnostics(assets []portfolio.AssetView, diags []portfolio.Diagnostic
 		return nil, err
 	}
 	var out []*invariant.Error
-	inLease := map[uuid.UUID]bool{}
+	inLease := map[uuid.UUID]portfolio.AssetView{}
 	for _, a := range assets {
-		inLease[a.ID] = true
+		inLease[a.ID] = a
 	}
 	for _, a := range assets {
 		// The ERP of a dwelling covers a box attached to it and let with it,
 		// at the same address (owner decision, #360): the dwelling's own is
 		// checked, missing or expired, on the dwelling.
-		attached := a.ParentAssetID != nil && inLease[*a.ParentAssetID]
+		attached := false
+		if a.ParentAssetID != nil {
+			p, ok := inLease[*a.ParentAssetID]
+			attached = ok && sameAddress(p.Address, a.Address)
+		}
 		byKind := map[portfolio.DiagnosticKind]portfolio.DiagnosticView{}
 		for _, d := range diags {
 			if d.AssetID == a.ID {

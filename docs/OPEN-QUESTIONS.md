@@ -574,7 +574,8 @@ which Tenure records. Provisional, in `legal_params` `diagnostics`:
   owner declares a kind not required, with a reason;
 - a box needs the état des risques, unless it is attached to a dwelling (`parent_asset_id`) let
   with it in the same lease: the dwelling's ERP, at the same address, covers it (owner decision
-  2026-12-01, #360). A box let alone, or with a dwelling it is not attached to, needs its own;
+  2026-12-01, #360). The two addresses must read the same, case and spacing aside; otherwise,
+  or for a box let alone or with a dwelling it is not attached to, the box needs its own;
 - a diagnostic is valid until the earlier of the date its report states and its legal validity
   (DPE 10 years, ERP 6 months, electricity and gas 6 years, lead 6 years, asbestos no expiry); a
   DPE made before 1 July 2021 is void;
