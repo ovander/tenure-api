@@ -237,6 +237,7 @@ func (s Service) NextFor(ctx context.Context, p *auth.Principal, requestID strin
 				}
 				if l.State == "draft" {
 					draft = true
+					na.Draft = true
 					if noLayout[*assetID] && na.DraftWithoutLayout == "" {
 						na.DraftWithoutLayout = l.ID.String()
 					}

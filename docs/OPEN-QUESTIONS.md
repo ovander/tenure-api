@@ -2453,7 +2453,8 @@ warning on a running lease, a payment not applied. RENT-FE-001 §4c specifies th
     and a blocker about a diagnostic names it (`diagnostic`);
   - an asset's next steps are its diagnostic blockers (an expired one only while it is not let,
     since the cockpit's `diagnostic_expiring` covers a let asset), its regularisations, a lease
-    to create while no running lease covers it, and its layout while a draft lease of it has
+    to create while neither a running lease nor a draft in preparation covers it (#356), and its
+    layout while a draft lease of it has
     none.
 
 **Q-141 Findings of the 1.0 gate rehearsal — Answered 2026-11-29 (#292).** The browser
