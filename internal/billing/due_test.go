@@ -60,3 +60,12 @@ func TestDueRevision(t *testing.T) {
 		t.Error("the same revision is due twice")
 	}
 }
+
+// A box lease without an IRL reference has no revision clause: none is ever
+// due, and the job does not fail on it (#362).
+func TestDueRevisionWithoutClause(t *testing.T) {
+	l := lease.Lease{ID: "B", Kind: lease.KindBox, StartOn: d(2024, 1, 1)}
+	if _, ok, err := DueRevision(l, func(string) (Index, bool) { return Index{Quarter: "2025-Q1", Value: 1}, true }, d(2026, 6, 1)); err != nil || ok {
+		t.Fatalf("no clause: due %v, err %v", ok, err)
+	}
+}

@@ -67,6 +67,64 @@ func TestContracts(t *testing.T) {
 			"clauses": []map[string]any{{"code": "insurance_certificate"}}}
 	}
 
+	t.Run("box lease without term nor revision", func(t *testing.T) {
+		// A box let alone has a free term and an optional IRL clause (#362).
+		var b4, bl idv
+		call(t, "POST", "/assets", req{tok: tokG, body: map[string]any{"kind": "box", "address": "4 place Bellecour, Lyon", "lot": "b4"}}).json(t, &b4)
+		in := body("box", 0, worker.ID, b4.ID)
+		for _, k := range []string{"term_months", "irl_ref_quarter", "irl_ref_value", "revision_month"} {
+			delete(in, k)
+		}
+		r := call(t, "POST", "/leases", req{tok: tokG, body: in})
+		if r.Status != 201 {
+			t.Fatalf("box lease without term: %d %s", r.Status, r.Body)
+		}
+		r.json(t, &bl)
+		var got struct {
+			TermMonths    int    `json:"term_months"`
+			IRLRefQuarter string `json:"irl_ref_quarter"`
+		}
+		call(t, "GET", "/leases/"+bl.ID, req{tok: tokG}).json(t, &got)
+		if got.TermMonths != 0 || got.IRLRefQuarter != "" {
+			t.Errorf("read back: %+v", got)
+		}
+		for _, path := range []string{"/leases/" + bl.ID + "/blockers", "/calendar?from=" + today().String() + "&to=" + today().AddMonths(24).String()} {
+			if r := call(t, "GET", path, req{tok: tokG}); r.Status != 200 {
+				t.Errorf("%s: %d %s", path, r.Status, r.Body)
+			}
+		}
+		// Half a clause is refused; another kind still needs a term.
+		in["irl_ref_quarter"] = "2025-Q2"
+		if r := call(t, "POST", "/leases", req{tok: tokG, body: in}); r.Status != 422 {
+			t.Errorf("half a revision clause: %d %s", r.Status, r.Body)
+		}
+		// Once that lease has run, a listing of the box in a zone tendue
+		// cannot revise its rent by IRL: it warns, as a creation blocks,
+		// rather than drop the relocation rule (Graphify, #363).
+		superExec(t, `UPDATE assets SET tense_zone = true WHERE id = $1`, b4.ID)
+		superExec(t, `UPDATE leases SET state = 'ended', start_on = current_date - 60 WHERE id = $1`, bl.ID)
+		var lv struct {
+			Checks *struct {
+				Warnings []struct {
+					Code string `json:"code"`
+				} `json:"warnings"`
+			} `json:"checks"`
+		}
+		if r := call(t, "POST", "/assets/"+b4.ID+"/listing", req{tok: tokG}); r.Status != 201 && r.Status != 200 {
+			t.Fatalf("listing of the box: %d %s", r.Status, r.Body)
+		}
+		call(t, "GET", "/assets/"+b4.ID+"/listing", req{tok: tokG}).json(t, &lv)
+		warned := false
+		if lv.Checks != nil {
+			for _, w := range lv.Checks.Warnings {
+				warned = warned || w.Code == "relocation_index"
+			}
+		}
+		if !warned {
+			t.Errorf("a listing after a box lease without an IRL clause: %+v", lv.Checks)
+		}
+	})
+
 	t.Run("deposit cap", func(t *testing.T) {
 		audited(t, seen, "POST /leases", 422, func() resp {
 			r := call(t, "POST", "/leases", req{tok: tokG, body: body("unfurnished", cap+1, worker.ID, apt.ID, box.ID)})

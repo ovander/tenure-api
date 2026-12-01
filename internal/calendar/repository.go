@@ -63,7 +63,8 @@ func (Repository) Facts(ctx context.Context) (Facts, error) {
 	}
 	f := Facts{Leases: []Lease{}, Diagnostics: []Diagnostic{}, Entries: []Entry{}, Exits: []Exit{}}
 	var ls []leaseRow
-	if err := t.Raw(`SELECT l.id::text, l.kind, l.state, l.start_on, l.end_on, l.term_months, l.revision_month, l.irl_ref_quarter,
+	if err := t.Raw(`SELECT l.id::text, l.kind, l.state, l.start_on, l.end_on, coalesce(l.term_months, 0) AS term_months,
+			coalesce(l.revision_month, 0) AS revision_month, coalesce(l.irl_ref_quarter, '') AS irl_ref_quarter,
 			coalesce((SELECT string_agg(la.asset_id::text, ',' ORDER BY la.asset_id) FROM lease_assets la WHERE la.lease_id = l.id), '') AS assets
 		FROM leases l WHERE l.state <> 'draft' ORDER BY l.start_on, l.id`).Scan(&ls).Error; err != nil {
 		return Facts{}, err

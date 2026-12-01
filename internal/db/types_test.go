@@ -41,3 +41,30 @@ func TestTextArray(t *testing.T) {
 		t.Errorf("round trip %v → %q, %v", v, back, err)
 	}
 }
+
+func TestZeroNull(t *testing.T) {
+	var i ZeroNullInt
+	for src, want := range map[any]ZeroNullInt{nil: 0, int64(36): 36, int32(7): 7} {
+		if err := i.Scan(src); err != nil || i != want {
+			t.Errorf("ZeroNullInt.Scan(%v) = %d, %v", src, i, err)
+		}
+	}
+	if v, _ := ZeroNullInt(0).Value(); v != nil {
+		t.Errorf("0 writes %v, want NULL", v)
+	}
+	if v, _ := ZeroNullInt(36).Value(); v != int64(36) {
+		t.Errorf("36 writes %v", v)
+	}
+	var s ZeroNullString
+	for _, c := range []struct {
+		src  any
+		want ZeroNullString
+	}{{nil, ""}, {"2025-Q2", "2025-Q2"}, {[]byte("2025-Q2"), "2025-Q2"}, {"2025-Q2 ", "2025-Q2"}} {
+		if err := s.Scan(c.src); err != nil || s != c.want {
+			t.Errorf("ZeroNullString.Scan(%v) = %q, %v", c.src, s, err)
+		}
+	}
+	if v, _ := ZeroNullString("").Value(); v != nil {
+		t.Errorf(`"" writes %v, want NULL`, v)
+	}
+}

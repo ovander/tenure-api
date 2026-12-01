@@ -24,10 +24,16 @@ type Due struct {
 //   - the revision applies from the first billing period that starts on or
 //     after the anniversary, the index's publication and today, never earlier.
 //
+// A box lease without an IRL reference has no revision clause: none is due.
+//
 // Revise then applies the caps and forfeits a revision claimed more than 12
 // months after its anniversary. A lease revised once moves its reference to
 // the new index, so the same revision is never due twice.
 func DueRevision(l lease.Lease, series func(quarter string) (Index, bool), today period.Date) (Due, bool, error) {
+	// A box lease without an IRL reference has no revision clause (#362).
+	if l.IRLRefQuarter == "" && l.Kind == lease.KindBox {
+		return Due{}, false, nil
+	}
 	refYear, q, err := parseQuarter(l.IRLRefQuarter)
 	if err != nil {
 		return Due{}, false, err
