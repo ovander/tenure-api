@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/ovander/tenure-api/internal/auth"
 	"github.com/ovander/tenure-api/internal/csvx"
 	"github.com/ovander/tenure-api/internal/db"
@@ -14,11 +16,14 @@ import (
 	"github.com/ovander/tenure-api/internal/period"
 )
 
-// Filter narrows an event list (GET /audit/events?entity_type=&entity_id=&from=&to=).
+// Filter narrows an event list (GET /audit/events?entity_type=&entity_id=&lease_id=&from=&to=).
 type Filter struct {
 	EntityType string
 	EntityID   string
-	From, To   *period.Date // inclusive, Europe/Paris days
+	// LeaseID reads a lease's whole trail: its own events and those of the
+	// records that carry it, its guarantees and documents (#354).
+	LeaseID  string
+	From, To *period.Date // inclusive, Europe/Paris days
 }
 
 // Service reads the scope's audit trail.
@@ -36,6 +41,10 @@ func (s Service) list(ctx context.Context, f Filter, offset, limit int) ([]Event
 	}
 	if f.EntityID != "" {
 		q = q.Where("entity_id = ?", f.EntityID)
+	}
+	if f.LeaseID != "" {
+		q = q.Where("((entity_type = 'lease' AND entity_id = ?) OR after->>'lease_id' = ? OR before->>'lease_id' = ?)",
+			f.LeaseID, f.LeaseID, f.LeaseID)
 	}
 	paris, _ := time.LoadLocation("Europe/Paris")
 	if f.From != nil {
@@ -95,8 +104,16 @@ type Handler struct{ Service Service }
 
 func filter(w http.ResponseWriter, r *http.Request) (Filter, bool) {
 	q := r.URL.Query()
-	f := Filter{EntityType: q.Get("entity_type"), EntityID: q.Get("entity_id")}
+	f := Filter{EntityType: q.Get("entity_type"), EntityID: q.Get("entity_id"), LeaseID: q.Get("lease_id")}
 	var fields invariant.Fields
+	if f.LeaseID != "" {
+		// Any spelling of the UUID: the events carry its canonical form.
+		if id, err := uuid.Parse(f.LeaseID); err != nil {
+			fields.Add("lease_id", "Identifiant de bail attendu.")
+		} else {
+			f.LeaseID = id.String()
+		}
+	}
 	for key, dst := range map[string]**period.Date{"from": &f.From, "to": &f.To} {
 		if v := q.Get(key); v != "" {
 			d, err := period.ParseDate(v)
@@ -121,6 +138,7 @@ func filter(w http.ResponseWriter, r *http.Request) (Filter, bool) {
 //	@Produce	json
 //	@Param		entity_type		query		string	false	"entity type, e.g. lease"
 //	@Param		entity_id		query		string	false	"entity id"
+//	@Param		lease_id		query		string	false	"a lease's whole trail: its events and those of its guarantees and documents"
 //	@Param		from			query		string	false	"first day (YYYY-MM-DD)"
 //	@Param		to				query		string	false	"last day (YYYY-MM-DD)"
 //	@Param		page			query		int		false	"page, from 1"
@@ -156,6 +174,7 @@ func (h Handler) List(w http.ResponseWriter, r *http.Request) {
 //	@Produce		text/csv
 //	@Param			entity_type		query		string	false	"entity type"
 //	@Param			entity_id		query		string	false	"entity id"
+//	@Param			lease_id		query		string	false	"a lease's whole trail: its events and those of its guarantees and documents"
 //	@Param			from			query		string	false	"first day (YYYY-MM-DD)"
 //	@Param			to				query		string	false	"last day (YYYY-MM-DD)"
 //	@Param			X-Owner-Scope	header		string	false	"owner scope"
