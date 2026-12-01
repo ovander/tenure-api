@@ -205,6 +205,35 @@ func TestContracts(t *testing.T) {
 		call(t, "PUT", "/leases/"+l1.ID, req{tok: tokG, ifMatch: `W/"1"`, body: b})
 		activate(409, "lease/contract-missing")
 		call(t, "POST", "/leases/"+l1.ID+"/contract", req{tok: tokG}).json(t, &ct)
+		// The lease's trail reads its guarantees and its contracts too (#354),
+		// and nothing of another lease.
+		var trail struct {
+			Items []struct {
+				Action     string `json:"action"`
+				EntityType string `json:"entity_type"`
+				EntityID   string `json:"entity_id"`
+			} `json:"items"`
+		}
+		if r := call(t, "GET", "/audit/events?lease_id="+l1.ID+"&size=100", req{tok: tokG}); r.Status != 200 {
+			t.Fatalf("lease trail: %d %s", r.Status, r.Body)
+		} else {
+			r.json(t, &trail)
+		}
+		got := map[string]bool{}
+		for _, e := range trail.Items {
+			got[e.Action] = true
+			if e.EntityType == "lease" && e.EntityID != l1.ID {
+				t.Errorf("lease trail reads another lease: %+v", e)
+			}
+		}
+		for _, want := range []string{"lease.create", "lease.update", "guarantee.create", "lease.contract"} {
+			if !got[want] {
+				t.Errorf("lease trail lacks %s: %v", want, got)
+			}
+		}
+		if r := call(t, "GET", "/audit/events?lease_id=x", req{tok: tokG}); r.Status != 422 {
+			t.Errorf("lease_id not a uuid: %d", r.Status)
+		}
 		// A signed copy must sign a generated document of its class and lease.
 		var edl docView
 		upload(t, tokG, "", map[string]string{"class": "inventory", "lease_id": l1.ID}, "edl.pdf", signedPDF).json(t, &edl)
