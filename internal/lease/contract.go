@@ -30,7 +30,7 @@ const (
 	ContractTemplate       = "v3"
 	AmendmentTemplate      = "v1"
 	DepositReceiptTemplate = "v1"
-	SuretyTemplate         = "v1"
+	SuretyTemplate         = "v2"
 )
 
 // Kinds of lease documents (lease_documents.kind).

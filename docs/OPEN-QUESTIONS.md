@@ -1487,8 +1487,9 @@ the asset's vacancy days feeding reporting ». Provisional reading:
     Owner decision 2026-12-01 (#362): a box lease's term is free, none meaning no fixed term
     (no term is listed, the contract reads « pour une durée indéterminée », and no owner notice
     at a term end applies), and its IRL revision clause is optional, none meaning no revision
-    is ever due and the contract states none (contract/v3). The reference, value and revision
-    month go together. Every other kind still needs a term and a clause.
+    is ever due and the contract states none (contract/v3), nor does a surety act (surety/v2).
+    A listing after such a lease warns that the relocation index is missing, as a creation
+    blocks. The reference, value and revision month go together. Every other kind still needs a term and a clause.
   - The list runs to the current term, or to the term in which the lease's end (`end_on`, set by
     a notice) falls; that term is cut short (`ended_early`). The next renewal is given while the
     lease renews and has no end.

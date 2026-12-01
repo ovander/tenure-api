@@ -157,3 +157,24 @@ func between(s, from, to string) string {
 	}
 	return s[i : i+j]
 }
+
+// A surety act on a box lease without a term nor an IRL clause states an
+// indefinite term and no revision (Graphify, #363); with them, it keeps both.
+func TestSuretyBoxWithoutTermNorRevision(t *testing.T) {
+	on := period.NewDate(2026, 12, 1)
+	d := document.SuretyData{Number: "CA-X-2026-0002", IssuedOn: on, Owner: document.Party{Name: "Propriétaire A", Address: "1 rue de Lyon"},
+		Tenants: []string{"Jeanne"}, Assets: []string{"Box 31"}, Guarantor: document.Party{Name: "Marie Dupont", Address: "3 rue"},
+		MaxAmountCents: 200000, StartOn: on, RentCents: 8000}
+	html := render(t, "surety", SuretyTemplate, d)
+	if !strings.Contains(html, "durée indéterminée") || strings.Contains(html, "durée de 0 mois") {
+		t.Errorf("surety without a term: %s", between(html, "caution déclare", "</p>"))
+	}
+	if strings.Contains(html, "révisé") {
+		t.Errorf("surety without an IRL clause states a revision: %s", between(html, "Le loyer mensuel", "</p>"))
+	}
+	d.TermMonths, d.IRLRefQuarter, d.RevisionMonth = 12, "2025-Q2", 12
+	html = render(t, "surety", SuretyTemplate, d)
+	if !strings.Contains(html, "durée de 12 mois") || !strings.Contains(html, "révisé chaque année") {
+		t.Errorf("surety with a term and a clause lost them")
+	}
+}
