@@ -151,4 +151,38 @@ func previousRentDeclared(t *testing.T, tok, tenantID string) {
 	if r := put(map[string]any{"no_recent_tenant": true}); r.Status != 200 || blocked() {
 		t.Errorf("no tenant in the last 18 months: %d %s", r.Status, r.Body)
 	}
+
+	// A previous lease in Tenure decides by its own dates, whatever is
+	// declared: ended longer ago than the vacancy of rent_control.previous_rent,
+	// it caps nothing; ended more recently, it caps the new rent even with
+	// no_recent_tenant (Graphify, #365).
+	var old, other idv
+	call(t, "POST", "/assets", req{tok: tok, body: map[string]any{"kind": "apartment", "address": "7 rue du Fort, Baillargues",
+		"surface_hundredths_m2": 3500, "tense_zone": true}}).json(t, &old)
+	prev := map[string]any{"kind": "unfurnished", "asset_ids": []string{old.ID}, "tenants": []map[string]any{{"tenant_id": tenantID}},
+		"start_on": "2024-01-01", "term_months": 36, "rent_cents": 50000, "provision_cents": 5000, "deposit_cents": 50000, "due_day": 5,
+		"irl_ref_quarter": "2024-Q4", "irl_ref_value": 14464, "revision_month": 3, "no_recent_tenant": true}
+	if r := call(t, "POST", "/leases", req{tok: tok, body: prev}); r.Status != 201 {
+		t.Fatalf("an old lease: %d %s", r.Status, r.Body)
+	} else {
+		r.json(t, &other)
+	}
+	superExec(t, `UPDATE leases SET state = 'ended', end_on = current_date - 800 WHERE id = $1`, other.ID)
+	next := map[string]any{"kind": "unfurnished", "asset_ids": []string{old.ID}, "tenants": []map[string]any{{"tenant_id": tenantID}},
+		"start_on": today().AddDays(10).String(), "term_months": 36, "rent_cents": 90000, "provision_cents": 5000, "deposit_cents": 90000,
+		"due_day": 5, "irl_ref_quarter": "2024-Q4", "irl_ref_value": 14464, "revision_month": 3}
+	var nl idv
+	if r := call(t, "POST", "/leases", req{tok: tok, body: next}); r.Status != 201 {
+		t.Errorf("a new lease after a vacancy longer than the decree's: %d %s", r.Status, r.Body)
+	} else {
+		r.json(t, &nl)
+		superExec(t, `DELETE FROM lease_tenants WHERE lease_id = $1`, nl.ID)
+		superExec(t, `DELETE FROM lease_assets WHERE lease_id = $1`, nl.ID)
+		superExec(t, `DELETE FROM leases WHERE id = $1`, nl.ID)
+	}
+	superExec(t, `UPDATE leases SET end_on = current_date - 60 WHERE id = $1`, other.ID)
+	next["no_recent_tenant"] = true
+	if r := call(t, "POST", "/leases", req{tok: tok, body: next}); r.Status != 422 || !strings.Contains(string(r.Body), "lease/relocation-rule-exceeded") {
+		t.Errorf("a previous lease ended recently caps the rent whatever is declared: %d %s", r.Status, r.Body)
+	}
 }

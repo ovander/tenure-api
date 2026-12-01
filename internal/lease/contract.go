@@ -472,14 +472,14 @@ func (s Service) GenerateContract(ctx context.Context, p *auth.Principal, reques
 		}
 		var previous *money.Cents
 		if f.lease.TenseZone() {
-			prev, ok, err := s.Repo.PreviousLease(ctx, f.view.AssetIDs, id, f.lease.StartOn.Time())
+			prev, inTenure, ok, err := s.relocationPrevious(ctx, f.view.AssetIDs, id, f.lease.StartOn, f.ps)
 			if err != nil {
 				return err
 			}
 			if ok {
 				c := money.Cents(prev.RentCents)
 				previous = &c
-			} else if f.lease.PreviousRentCents != nil {
+			} else if !inTenure && f.lease.PreviousRentCents != nil {
 				previous = f.lease.PreviousRentCents
 			}
 		}

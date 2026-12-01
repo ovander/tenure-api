@@ -903,7 +903,9 @@ Decided:
   be saved. The declared rent is the limit as it is, without an IRL revision, since the date of
   its last revision is not recorded (the conservative reading); the exemptions still lift it, and
   the contract states it. A listing of an asset with no previous lease in Tenure gives no
-  relocation warning, having no lease to read it from. The parameter's source cites the loi; the
+  relocation warning, having no lease to read it from. A previous lease in Tenure decides by
+  its own dates, whatever is declared: one that ended longer ago than that vacancy caps nothing,
+  on the lease, the contract and the listing alike (Graphify on #365). The parameter's source cites the loi; the
   décret's own reference is due at the legal review;
 - fixing it exposed a 500 on every relocation check with a previous lease:
   `LatestIRLOfQuarter` compared a text column with an integer. The integration suite now covers

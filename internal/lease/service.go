@@ -391,7 +391,7 @@ func (s Service) rules(ctx context.Context, l Lease, id uuid.UUID, assetIDs []uu
 	}
 	c := Check{Event: EventCreation, AsOf: l.StartOn}
 	if l.TenseZone() {
-		prev, ok, err := s.Repo.PreviousLease(ctx, assetIDs, id, l.StartOn.Time())
+		prev, inTenure, ok, err := s.relocationPrevious(ctx, assetIDs, id, l.StartOn, ps)
 		if err != nil {
 			return nil, err
 		}
@@ -410,7 +410,7 @@ func (s Service) rules(ctx context.Context, l Lease, id uuid.UUID, assetIDs []uu
 				return []*invariant.Error{invariant.New(TypeRelocationIndex, ref)}, nil
 			}
 			c.Previous = &Previous{RentCents: money.Cents(prev.RentCents), IRLRefValue: int64(prev.IRLRefValue), IRLLatestValue: latest.Value}
-		} else if l.PreviousRentCents != nil {
+		} else if !inTenure && l.PreviousRentCents != nil {
 			// The previous lease is not in Tenure: the rent the owner gave (#364).
 			c.Previous = &Previous{RentCents: *l.PreviousRentCents, Declared: true}
 		}
@@ -433,8 +433,31 @@ func (s Service) previousRentUnknown(ctx context.Context, l Lease, id uuid.UUID,
 	if err != nil || !rule.Applies {
 		return false, err
 	}
-	_, ok, err := s.Repo.PreviousLease(ctx, assetIDs, id, l.StartOn.Time())
-	return !ok, err
+	_, inTenure, _, err := s.relocationPrevious(ctx, assetIDs, id, l.StartOn, ps)
+	return !inTenure, err
+}
+
+// relocationPrevious returns the previous lease in Tenure of assets before a
+// lease starting on start (inTenure), and whether its rent still applies
+// (applies): a previous lease that ended longer ago than the vacancy of
+// rent_control.previous_rent caps nothing. Tenure's own dates decide, never
+// the owner's declaration (Graphify, #365).
+func (s Service) relocationPrevious(ctx context.Context, assets []uuid.UUID, exclude uuid.UUID, start period.Date, ps params.Set) (prev leaseRow, inTenure, applies bool, err error) {
+	prev, inTenure, err = s.Repo.PreviousLease(ctx, assets, exclude, start.Time())
+	if err != nil || !inTenure {
+		return prev, inTenure, false, err
+	}
+	if prev.EndOn == nil {
+		return prev, true, true, nil
+	}
+	rule, err := ps.PreviousRent(start)
+	if err != nil {
+		return prev, true, false, err
+	}
+	if rule.VacancyMonths <= 0 {
+		return prev, true, false, fmt.Errorf("lease: rent_control.previous_rent has no vacancy")
+	}
+	return prev, true, start.Before(period.FromTime(*prev.EndOn).AddMonths(rule.VacancyMonths)), nil
 }
 
 func rowFrom(id, owner uuid.UUID, in Input) (stored, error) {
@@ -1063,7 +1086,7 @@ func (s Service) RelocationInTx(ctx context.Context, assets []uuid.UUID, start p
 	if err != nil || !rule.Applies {
 		return Relocation{}, err
 	}
-	prev, ok, err := s.Repo.PreviousLease(ctx, assets, uuid.Nil, start.Time())
+	prev, _, ok, err := s.relocationPrevious(ctx, assets, uuid.Nil, start, ps)
 	if err != nil || !ok {
 		return Relocation{}, err
 	}
