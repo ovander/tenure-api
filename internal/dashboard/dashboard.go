@@ -35,8 +35,12 @@ type AssetInput struct {
 	AcquisitionCents *money.Cents `json:"acquisition_cents,omitempty"`
 	// VacantDays are the asset's vacant days in the year, up to the as-of
 	// day (lease.Vacancies).
-	VacantDays int       `json:"vacant_days"`
-	Overdue    []Overdue `json:"overdue,omitempty"`
+	VacantDays int `json:"vacant_days"`
+	// CountedFrom is the day VacantDays are counted from (the acquisition,
+	// or else the first lease). The held days before it no lease covered:
+	// they are vacant too (#352). Nil: VacantDays count every held day.
+	CountedFrom *period.Date `json:"counted_from,omitempty"`
+	Overdue     []Overdue    `json:"overdue,omitempty"`
 }
 
 // Bucket is the arrears overdue between FromDays and ToDays days (ToDays
@@ -282,7 +286,15 @@ func Build(cur, prev []ledger.Entry, chart params.LedgerChart, assets []AssetInp
 		if !held.After(end) {
 			x.Days = period.DaysInclusive(held, end)
 		}
-		x.VacantDays = min(a.VacantDays, x.Days)
+		vacant := a.VacantDays
+		if a.CountedFrom != nil && x.Days > 0 && held.Before(*a.CountedFrom) {
+			to := a.CountedFrom.AddDays(-1)
+			if end.Before(to) {
+				to = end
+			}
+			vacant += period.DaysInclusive(held, to)
+		}
+		x.VacantDays = min(vacant, x.Days)
 		x.OccupiedDays = x.Days - x.VacantDays
 		if x.GrossYieldBP, err = yield(x.RentCents, a.AcquisitionCents, x.Days, yearDays); err != nil {
 			return Dashboard{}, err
