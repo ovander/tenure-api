@@ -107,8 +107,11 @@ func filter(w http.ResponseWriter, r *http.Request) (Filter, bool) {
 	f := Filter{EntityType: q.Get("entity_type"), EntityID: q.Get("entity_id"), LeaseID: q.Get("lease_id")}
 	var fields invariant.Fields
 	if f.LeaseID != "" {
-		if _, err := uuid.Parse(f.LeaseID); err != nil {
+		// Any spelling of the UUID: the events carry its canonical form.
+		if id, err := uuid.Parse(f.LeaseID); err != nil {
 			fields.Add("lease_id", "Identifiant de bail attendu.")
+		} else {
+			f.LeaseID = id.String()
 		}
 	}
 	for key, dst := range map[string]**period.Date{"from": &f.From, "to": &f.To} {

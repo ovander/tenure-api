@@ -231,6 +231,14 @@ func TestContracts(t *testing.T) {
 				t.Errorf("lease trail lacks %s: %v", want, got)
 			}
 		}
+		// Any spelling of the lease's UUID reads the same trail (Graphify, #355).
+		var upper struct {
+			Total int `json:"total"`
+		}
+		call(t, "GET", "/audit/events?lease_id="+strings.ToUpper(l1.ID)+"&size=100", req{tok: tokG}).json(t, &upper)
+		if upper.Total != len(trail.Items) {
+			t.Errorf("uppercase lease_id: %d events, want %d", upper.Total, len(trail.Items))
+		}
 		if r := call(t, "GET", "/audit/events?lease_id=x", req{tok: tokG}); r.Status != 422 {
 			t.Errorf("lease_id not a uuid: %d", r.Status)
 		}
