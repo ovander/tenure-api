@@ -1,8 +1,10 @@
 package bff
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -256,5 +258,30 @@ func TestLogout(t *testing.T) {
 	x.do("GET", "/api/v1/me", []*http.Cookie{c}, nil)
 	if x.seen != "" {
 		t.Error("a logged-out cookie still authenticates")
+	}
+}
+
+// A session ended by Socrate's refusal says why in the log, without a token
+// (#350): the code, the description and the status of the OAuth error.
+func TestRefreshRejectedIsLogged(t *testing.T) {
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	x := newHarness(t)
+	c := x.login(t, "")
+	x.now = x.now.Add(16 * time.Minute)
+	x.oauth.refreshErr = &socrate.OAuthError{StatusCode: 400, Code: "invalid_grant", Description: "refresh token expired"}
+	if r := x.do("GET", "/api/v1/me", []*http.Cookie{c}, nil); r.Code != http.StatusUnauthorized {
+		t.Fatalf("rejected refresh: %d", r.Code)
+	}
+	out := buf.String()
+	for _, want := range []string{"bff session ended: refresh rejected", "invalid_grant", "refresh token expired", `"status":400`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("log lacks %q: %s", want, out)
+		}
+	}
+	if strings.Contains(out, "refresh-") || strings.Contains(out, "access-") {
+		t.Errorf("log carries a token: %s", out)
 	}
 }
