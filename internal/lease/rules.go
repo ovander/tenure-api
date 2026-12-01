@@ -37,6 +37,7 @@ const (
 	TypeSuretyWithInsurance   = "guarantee/surety-with-insurance"
 	TypeVisaleWithSurety      = "guarantee/visale-with-surety"
 	TypeGuarantorIncomplete   = "guarantee/guarantor-incomplete"
+	TypeCoverIncomplete       = "guarantee/cover-incomplete"
 	TypeGuaranteeNoDocument   = "guarantee/no-document-for-kind"
 	TypeGuaranteeDocument     = "guarantee/document-invalid"
 	TypeInventoryExists       = "inventory/already-recorded"
@@ -74,6 +75,7 @@ func init() {
 		TypeSuretyWithInsurance:   problem.M(409, "Une caution ne peut pas s’ajouter à une assurance loyers impayés, sauf pour un étudiant ou un apprenti.", "A surety cannot be combined with a rent insurance, except for a student or apprentice."),
 		TypeVisaleWithSurety:      problem.M(409, "La garantie Visale remplace la caution : elles ne se cumulent pas.", "A Visale guarantee replaces a surety: they cannot be combined."),
 		TypeGuarantorIncomplete:   problem.M(422, "Le garant doit avoir un nom et une adresse.", "The guarantor needs a name and an address."),
+		TypeCoverIncomplete:       problem.M(422, "Une assurance loyers impayés doit indiquer son assureur et son numéro de contrat, une garantie Visale son numéro de visa.", "A rent insurance needs its insurer and policy number, a Visale guarantee its visa number."),
 		TypeGuaranteeNoDocument:   problem.M(409, "Aucun document n’est généré pour cette garantie dans son état.", "No document is generated for this guarantee in its state."),
 		TypeGuaranteeDocument:     problem.M(422, "Le document joint n’existe pas ou ne concerne pas ce bail.", "The attached document does not exist or does not concern this lease."),
 		TypeInventoryExists:       problem.M(409, "Cet état des lieux est déjà enregistré.", "This inventory is already recorded."),
