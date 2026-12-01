@@ -15,6 +15,7 @@ package bff
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -248,6 +249,13 @@ func (s *Server) Authenticate(next http.Handler) http.Handler {
 		tok, err := s.gw.EnsureFresh(r.Context(), sess)
 		if err != nil {
 			if kit.IsFatalRefreshError(err) {
+				// Socrate refused the refresh token: say why, never with a token (#350).
+				attrs := []any{"error", err.Error()}
+				var oe *socrate.OAuthError
+				if errors.As(err, &oe) {
+					attrs = []any{"oauth_error", oe.Code, "oauth_description", oe.Description, "status", oe.StatusCode}
+				}
+				slog.WarnContext(r.Context(), "bff session ended: refresh rejected", attrs...)
 				s.sessions.Delete(sess.ID())
 				s.gw.Cookie.ClearSession(w)
 				problem.Write(w, r, TypeSessionExpired, "", "", nil)

@@ -62,3 +62,26 @@ func TestBuildFutureAndChart(t *testing.T) {
 		t.Fatalf("incomplete chart %v", err)
 	}
 }
+
+// A day no lease covers is vacant (#352): an asset never let, without an
+// acquisition date, is not 100 % occupied; days before its first lease, when
+// vacancies are counted only from it, are vacant too.
+func TestBuildUncoveredDaysAreVacant(t *testing.T) {
+	asOf := period.NewDate(2026, 6, 30) // 181 days from 1 January
+	never := period.NewDate(2026, 7, 1)
+	lease := period.NewDate(2026, 4, 1) // 90 days before it
+	d, err := Build(nil, nil, chart(), []AssetInput{
+		{AssetID: "never", Label: "never", CountedFrom: &never},
+		{AssetID: "from-april", Label: "from-april", CountedFrom: &lease, VacantDays: 10},
+		{AssetID: "legacy", Label: "legacy", VacantDays: 5},
+	}, 2026, asOf, params.DashboardAging{BucketsDays: []int{30}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][2]int{"never": {181, 0}, "from-april": {100, 81}, "legacy": {5, 176}}
+	for _, a := range d.Assets {
+		if w := want[a.AssetID]; a.VacantDays != w[0] || a.OccupiedDays != w[1] {
+			t.Errorf("%s: vacant %d occupied %d, want %v", a.AssetID, a.VacantDays, a.OccupiedDays, w)
+		}
+	}
+}

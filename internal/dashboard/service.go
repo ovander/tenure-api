@@ -169,7 +169,14 @@ func (s Service) build(ctx context.Context, owner uuid.UUID, sci bool, year int)
 		if err != nil {
 			return View{}, err
 		}
-		x := AssetInput{AssetID: a.ID.String(), Label: label(a), AcquiredOn: a.AcquiredOn, VacantDays: v.DaysByYear[year], Overdue: overdue[a.ID]}
+		// Vacancies count from the acquisition or the first lease; with
+		// neither, nothing is counted and every held day is vacant (#352).
+		from := v.Since
+		if from.IsZero() {
+			from = today.AddDays(1)
+		}
+		x := AssetInput{AssetID: a.ID.String(), Label: label(a), AcquiredOn: a.AcquiredOn, VacantDays: v.DaysByYear[year], CountedFrom: &from,
+			Overdue: overdue[a.ID]}
 		if a.AcquisitionCents != nil {
 			c := money.Cents(*a.AcquisitionCents)
 			x.AcquisitionCents = &c
