@@ -50,7 +50,10 @@ test('flow 1: an asset, a draft lease, its blockers cleared, the contract, activ
   await page.locator('#rent').fill('800')
   await page.locator('#provision').fill('100')
   await page.locator('#deposit').fill('800')
-  await page.locator('#irl_quarter').fill(`${year - 1}-Q3`)
+  // A reference whose quarter one year later the fake INSEE never publishes:
+  // no IRL revision falls due, so the month flow 2 bills does not depend on
+  // the day the suite runs (a revision due applies from the 1st, #345).
+  await page.locator('#irl_quarter').fill(`${year}-Q4`)
   await page.locator('#irl_value').fill('144,51')
   await page.getByTestId('save').click()
   await expect(page.getByTestId('lease-state')).toHaveText('brouillon')
