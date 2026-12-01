@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"github.com/ovander/tenure-api/internal/invariant"
 	"github.com/ovander/tenure-api/internal/money"
 	"github.com/ovander/tenure-api/internal/params"
@@ -268,7 +270,15 @@ func CheckDiagnostics(assets []portfolio.AssetView, diags []portfolio.Diagnostic
 		return nil, err
 	}
 	var out []*invariant.Error
+	inLease := map[uuid.UUID]bool{}
 	for _, a := range assets {
+		inLease[a.ID] = true
+	}
+	for _, a := range assets {
+		// The ERP of a dwelling covers a box attached to it and let with it,
+		// at the same address (owner decision, #360): the dwelling's own is
+		// checked, missing or expired, on the dwelling.
+		attached := a.ParentAssetID != nil && inLease[*a.ParentAssetID]
 		byKind := map[portfolio.DiagnosticKind]portfolio.DiagnosticView{}
 		for _, d := range diags {
 			if d.AssetID == a.ID {
@@ -276,6 +286,9 @@ func CheckDiagnostics(assets []portfolio.AssetView, diags []portfolio.Diagnostic
 			}
 		}
 		for _, k := range rule.Required[Family(a)] {
+			if attached && k == string(portfolio.DiagnosticERP) {
+				continue
+			}
 			d, ok := byKind[portfolio.DiagnosticKind(k)]
 			switch {
 			case !ok:

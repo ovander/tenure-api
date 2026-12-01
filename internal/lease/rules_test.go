@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -334,5 +335,65 @@ func TestWarnings(t *testing.T) {
 	w, _ := Warnings(l, []GuaranteeFact{{Kind: GuaranteeSurety, Status: StatusValid}}, []*period.Date{&past}, start, ps)
 	if !has(w, WarnSuretyExpired) {
 		t.Errorf("expired surety: %v", types(w))
+	}
+}
+
+// The ERP of a dwelling covers a box attached to it and let with it (owner
+// decision, #360); a box let alone, or with a dwelling it is not attached to,
+// needs its own.
+func TestCheckDiagnosticsERPCoversAttachedBox(t *testing.T) {
+	ps := fixtures(t)
+	on := period.NewDate(2026, 11, 1)
+	rule, err := ps.Diagnostics(on)
+	if err != nil {
+		t.Fatal(err)
+	}
+	minClass, err := ps.MinDPEClass(on)
+	if err != nil {
+		t.Fatal(err)
+	}
+	flatID, otherID, boxID := uuid.New(), uuid.New(), uuid.New()
+	flat := portfolio.AssetView{ID: flatID, AssetInput: portfolio.AssetInput{Kind: portfolio.KindApartment}}
+	other := portfolio.AssetView{ID: otherID, AssetInput: portfolio.AssetInput{Kind: portfolio.KindApartment}}
+	box := portfolio.AssetView{ID: boxID, AssetInput: portfolio.AssetInput{Kind: portfolio.KindBox, ParentAssetID: &flatID}}
+	var ds []portfolio.DiagnosticView
+	for _, a := range []uuid.UUID{flatID, otherID} {
+		for _, k := range rule.Required["dwelling"] {
+			d := portfolio.DiagnosticView{AssetID: a, DiagnosticInput: portfolio.DiagnosticInput{Kind: portfolio.DiagnosticKind(k), DoneOn: ptr(on.AddMonths(-1))}}
+			if k == "dpe" {
+				d.Result = minClass
+			}
+			ds = append(ds, d)
+		}
+	}
+	for _, k := range rule.Required["box"] {
+		if k != string(portfolio.DiagnosticERP) {
+			ds = append(ds, portfolio.DiagnosticView{AssetID: boxID, DiagnosticInput: portfolio.DiagnosticInput{Kind: portfolio.DiagnosticKind(k), DoneOn: ptr(on.AddMonths(-1))}})
+		}
+	}
+	missingERP := func(errs []*invariant.Error) bool {
+		for _, e := range errs {
+			if e.Type == TypeDiagnosticMissing && strings.Contains(e.Detail, boxID.String()) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, c := range []struct {
+		name   string
+		assets []portfolio.AssetView
+		want   bool
+	}{
+		{"with its dwelling", []portfolio.AssetView{flat, box}, false},
+		{"alone", []portfolio.AssetView{box}, true},
+		{"with another dwelling", []portfolio.AssetView{other, box}, true},
+	} {
+		errs, err := CheckDiagnostics(c.assets, ds, on, ps)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := missingERP(errs); got != c.want {
+			t.Errorf("%s: box ERP missing = %v, want %v (%v)", c.name, got, c.want, errs)
+		}
 	}
 }
