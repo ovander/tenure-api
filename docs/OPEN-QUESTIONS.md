@@ -1495,6 +1495,9 @@ the asset's vacancy days feeding reporting ». Provisional reading:
     open while it lasts.
   - Overlapping leases count once. The vacant days are counted per calendar year, for reporting
     (RENT-SPEC-016, phase 3).
+  - The dashboard never reads a day no lease covers as occupied (#352): an asset with neither an
+    acquisition date nor a lease is vacant all the days of the year it shows, and one without an
+    acquisition date is vacant before its first lease.
 - **Charges.** `charge.Allocate` already shares the recoverable charges pro rata temporis over
   the leases covering the exercise and leaves the vacancy's share with the owner (Q-15). No charge
   is flagged by hand.
