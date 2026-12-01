@@ -98,6 +98,31 @@ func TestContracts(t *testing.T) {
 		if r := call(t, "POST", "/leases", req{tok: tokG, body: in}); r.Status != 422 {
 			t.Errorf("half a revision clause: %d %s", r.Status, r.Body)
 		}
+		// Once that lease has run, a listing of the box in a zone tendue
+		// cannot revise its rent by IRL: it warns, as a creation blocks,
+		// rather than drop the relocation rule (Graphify, #363).
+		superExec(t, `UPDATE assets SET tense_zone = true WHERE id = $1`, b4.ID)
+		superExec(t, `UPDATE leases SET state = 'ended', start_on = current_date - 60 WHERE id = $1`, bl.ID)
+		var lv struct {
+			Checks *struct {
+				Warnings []struct {
+					Code string `json:"code"`
+				} `json:"warnings"`
+			} `json:"checks"`
+		}
+		if r := call(t, "POST", "/assets/"+b4.ID+"/listing", req{tok: tokG}); r.Status != 201 && r.Status != 200 {
+			t.Fatalf("listing of the box: %d %s", r.Status, r.Body)
+		}
+		call(t, "GET", "/assets/"+b4.ID+"/listing", req{tok: tokG}).json(t, &lv)
+		warned := false
+		if lv.Checks != nil {
+			for _, w := range lv.Checks.Warnings {
+				warned = warned || w.Code == "relocation_index"
+			}
+		}
+		if !warned {
+			t.Errorf("a listing after a box lease without an IRL clause: %+v", lv.Checks)
+		}
 	})
 
 	t.Run("deposit cap", func(t *testing.T) {

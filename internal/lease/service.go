@@ -1027,8 +1027,9 @@ func (s Service) RelocationInTx(ctx context.Context, assets []uuid.UUID, start p
 	}
 	ref := string(prev.IRLRefQuarter)
 	if ref == "" {
-		// A previous box lease without a revision clause gives no index (#362).
-		return Relocation{}, nil
+		// A previous box lease without a revision clause gives no index
+		// (#362): the limit is unknown, as a creation finds it, not lifted.
+		return Relocation{Applies: true, IndexMissing: true}, nil
 	}
 	q, _ := strconv.Atoi(ref[len(ref)-1:])
 	latest, found, err := s.Params.LatestIRLOfQuarter(ctx, q)
