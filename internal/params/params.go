@@ -37,6 +37,7 @@ const (
 	KeyIRLCap                    = "irl_cap"
 	KeyRentControlZoneCeiling    = "rent_control.zone_ceiling"
 	KeyRentControlRelocation     = "rent_control.relocation_rule"
+	KeyPreviousRent              = "rent_control.previous_rent"
 	KeyForm2044LineMap           = "form_2044_line_map"
 	// KeyForm2044SCILineMap is the 2044 section of the shares of
 	// partnerships that hold property (Q-133, Q-135), per income year.
@@ -303,6 +304,20 @@ func (s Set) ZoneCeiling(asOf period.Date) (ZoneCeiling, error) {
 // rent revised by IRL, unless the lease records an exemption.
 type RelocationRule struct {
 	Applies bool `json:"applies"`
+}
+
+// PreviousRent is how long a dwelling must have had no tenant for the
+// previous tenant's rent no longer to apply to a new lease in a zone tendue
+// (décret 2015-587, #364).
+type PreviousRent struct {
+	VacancyMonths int `json:"vacancy_months"`
+}
+
+// PreviousRent returns the previous-rent rule in force on asOf.
+func (s Set) PreviousRent(asOf period.Date) (PreviousRent, error) {
+	var r PreviousRent
+	err := s.Decode(KeyPreviousRent, asOf, &r)
+	return r, err
 }
 
 // RelocationRule returns the relocation rule in force on asOf.

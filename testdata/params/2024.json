@@ -643,6 +643,15 @@
       "value": 3,
       "source": "RENT-SPEC-023, Q-145 (à vérifier) : CNIL, référentiel relatif aux traitements de données personnelles mis en œuvre dans le cadre de la gestion locative (2021), durée de conservation des pièces d’un candidat non retenu ; appliquée aussi au candidat retenu après la prise d’effet du bail",
       "source_url": "https://www.cnil.fr/fr/la-gestion-locative"
+    },
+    {
+      "key": "rent_control.previous_rent",
+      "effective_from": "2024-01-01",
+      "value": {
+        "vacancy_months": 18
+      },
+      "source": "Loi 89-462 art. 3 et 17, décret 2015-587 (contrat type, rubrique du loyer du dernier locataire) : le bail d’un logement en zone tendue mentionne le dernier loyer du précédent locataire s’il a quitté le logement moins de dix-huit mois avant la signature ; au-delà, la règle de relocation ne s’applique pas (#364, relecture juridique due)",
+      "source_url": "https://www.legifrance.gouv.fr/loda/id/JORFTEXT000000509310/"
     }
   ]
 }

@@ -62,6 +62,11 @@ type Lease struct {
 	RevisionMonth time.Month `json:"revision_month"`
 	// RentExemption lifts the relocation rule when recorded (Q-28).
 	RentExemption RentExemption `json:"rent_exemption,omitempty"`
+	// PreviousRentCents is the previous tenant's rent the owner declared when
+	// the previous lease is not in Tenure; NoRecentTenant says there was no
+	// tenant over the vacancy of rent_control.previous_rent (#364).
+	PreviousRentCents *money.Cents `json:"previous_rent_cents,omitempty"`
+	NoRecentTenant    bool         `json:"no_recent_tenant,omitempty"`
 	// RentBreakdown optionally splits RentCents by asset, for reporting from
 	// phase 3; tax ignores it, since all assets of a lease share one ownership.
 	RentBreakdown []AssetRent `json:"rent_breakdown,omitempty"`

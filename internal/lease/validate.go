@@ -38,6 +38,10 @@ type Previous struct {
 	RentCents      money.Cents `json:"rent_cents"`
 	IRLRefValue    int64       `json:"irl_ref_value"`
 	IRLLatestValue int64       `json:"irl_latest_value"`
+	// Declared is a rent the owner gave for a previous lease outside Tenure
+	// (#364): it is the limit as it is, without an IRL revision, since the
+	// date of its last revision is not known (the conservative reading).
+	Declared bool `json:"declared,omitempty"`
 }
 
 // Check is the context of a validation.
@@ -121,12 +125,15 @@ func Validate(l Lease, c Check, ps params.Set) ([]*invariant.Error, error) {
 			return nil, err
 		}
 		if rule.Applies {
-			if c.Previous.IRLRefValue <= 0 || c.Previous.IRLLatestValue <= 0 {
-				return nil, fmt.Errorf("lease: previous lease index values must be positive")
-			}
-			limit, err := money.MulDivHalfUp(c.Previous.RentCents, c.Previous.IRLLatestValue, c.Previous.IRLRefValue)
-			if err != nil {
-				return nil, err
+			limit := c.Previous.RentCents
+			if !c.Previous.Declared {
+				if c.Previous.IRLRefValue <= 0 || c.Previous.IRLLatestValue <= 0 {
+					return nil, fmt.Errorf("lease: previous lease index values must be positive")
+				}
+				var err error
+				if limit, err = money.MulDivHalfUp(c.Previous.RentCents, c.Previous.IRLLatestValue, c.Previous.IRLRefValue); err != nil {
+					return nil, err
+				}
 			}
 			if l.RentCents > limit {
 				out = append(out, invariant.New(TypeRelocationExceeded,
