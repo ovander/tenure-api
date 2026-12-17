@@ -224,18 +224,29 @@ func TestListing(t *testing.T) {
 			"energy_cost_year_from": 2024}}); r.Status != 422 || !strings.Contains(string(r.Body), "energy_cost_year_from") {
 			t.Errorf("a first price year after the last: %d %s", r.Status, r.Body)
 		}
-		call(t, "POST", "/assets/"+asset+"/diagnostics", req{tok: tok, body: map[string]any{"kind": "dpe", "done_on": done, "result": "D",
+		if r := call(t, "POST", "/assets/"+asset+"/diagnostics", req{tok: tok, body: map[string]any{"kind": "dpe", "done_on": done, "result": "D",
 			"ges_class": "e", "energy_cost_low_cents": 90000, "energy_cost_high_cents": 124000, "energy_cost_year": 2023,
-			"energy_cost_year_from": 2021}}).json(t, &dpe)
+			"energy_cost_year_from": 2021}}); r.Status != 201 {
+			t.Fatalf("a DPE with a price period: %d %s", r.Status, r.Body)
+		} else {
+			r.json(t, &dpe)
+		}
 		var diags []struct {
 			ID   string `json:"id"`
 			From *int   `json:"energy_cost_year_from"`
 		}
 		call(t, "GET", "/assets/"+asset+"/diagnostics", req{tok: tok}).json(t, &diags)
+		found := false
 		for _, d := range diags {
-			if d.ID == dpe.ID && (d.From == nil || *d.From != 2021) {
-				t.Errorf("the first price year read back: %v", d.From)
+			if d.ID == dpe.ID {
+				found = true
+				if d.From == nil || *d.From != 2021 {
+					t.Errorf("the first price year read back: %v", d.From)
+				}
 			}
+		}
+		if !found {
+			t.Errorf("the DPE %s is not among the asset's diagnostics", dpe.ID)
 		}
 		// Restated with a single year, the same report drops its first year
 		// (Graphify on tenure-web#158).
