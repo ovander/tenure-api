@@ -2,6 +2,7 @@ package portfolio
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -114,6 +115,10 @@ func TestValidateDiagnosticPricePeriod(t *testing.T) {
 		bad := false
 		for _, f := range s.validateDiagnostic(&in) {
 			bad = bad || f.Field == "energy_cost_year_from"
+			// The message says what is wrong, not the rule (Graphify, #372).
+			if f.Field == "energy_cost_year_from" && !strings.Contains(f.Message, "ne peut pas suivre") {
+				t.Errorf("%s: message %q", c.name, f.Message)
+			}
 		}
 		if bad != c.bad {
 			t.Errorf("%s: energy_cost_year_from refused = %v, want %v", c.name, bad, c.bad)

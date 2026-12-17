@@ -244,7 +244,7 @@ func (s Service) validateDiagnostic(in *DiagnosticInput) invariant.Fields {
 			f.Add("energy_cost_low_cents", "L’estimation des coûts annuels d’énergie comprend un montant bas, un montant haut et l’année des prix.")
 		case yr == nil:
 		case *from <= 0 || *from > *yr:
-			f.Add("energy_cost_year_from", "La première année des prix précède ou égale la dernière.")
+			f.Add("energy_cost_year_from", "La première année des prix ne peut pas suivre la dernière.")
 		case *from == *yr:
 			// A single year has one form, without a first year (Graphify, #372).
 			in.EnergyCostYearFrom = nil
