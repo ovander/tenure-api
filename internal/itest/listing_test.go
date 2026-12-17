@@ -237,6 +237,17 @@ func TestListing(t *testing.T) {
 				t.Errorf("the first price year read back: %v", d.From)
 			}
 		}
+		// Restated with a single year, the same report drops its first year
+		// (Graphify on tenure-web#158).
+		if r := call(t, "PUT", "/diagnostics/"+dpe.ID, req{tok: tok, ifMatch: etag(dpe.Version), body: map[string]any{"kind": "dpe", "done_on": done,
+			"result": "D", "ges_class": "e", "energy_cost_low_cents": 90000, "energy_cost_high_cents": 124000, "energy_cost_year": 2023}}); r.Status != 200 {
+			t.Fatalf("a period restated as one year: %d %s", r.Status, r.Body)
+		} else {
+			r.json(t, &dpe)
+		}
+		if n := superCount(t, `SELECT count(*) FROM asset_diagnostics WHERE id = $1 AND energy_cost_year_from IS NULL AND energy_cost_year = 2023`, dpe.ID); n != 1 {
+			t.Error("a period restated as one year kept its first year")
+		}
 		// The database keeps a single year in one form too (Graphify, #372).
 		if _, err := env.super.Exec(`UPDATE asset_diagnostics SET energy_cost_year_from = energy_cost_year WHERE id = $1`, dpe.ID); err == nil {
 			t.Error("a first price year equal to the last is stored")
