@@ -50,24 +50,25 @@ func init() {
 }
 
 type diagnosticRow struct {
-	ID                uuid.UUID  `gorm:"column:id;primaryKey"`
-	OwnerID           uuid.UUID  `gorm:"column:owner_id"`
-	AssetID           uuid.UUID  `gorm:"column:asset_id"`
-	Kind              string     `gorm:"column:kind"`
-	DoneOn            *time.Time `gorm:"column:done_on"`
-	ValidUntil        *time.Time `gorm:"column:valid_until"`
-	Result            string     `gorm:"column:result"`
-	GESClass          *string    `gorm:"column:ges_class"`
-	EnergyCostLow     *int64     `gorm:"column:energy_cost_low_cents"`
-	EnergyCostHigh    *int64     `gorm:"column:energy_cost_high_cents"`
-	EnergyCostYear    *int       `gorm:"column:energy_cost_year"`
-	NotRequiredReason string     `gorm:"column:not_required_reason"`
-	DocumentID        *uuid.UUID `gorm:"column:document_id"`
-	Version           int        `gorm:"column:version"`
-	CreatedAt         time.Time  `gorm:"column:created_at"`
-	CreatedBy         string     `gorm:"column:created_by"`
-	UpdatedAt         time.Time  `gorm:"column:updated_at"`
-	UpdatedBy         string     `gorm:"column:updated_by"`
+	ID                 uuid.UUID  `gorm:"column:id;primaryKey"`
+	OwnerID            uuid.UUID  `gorm:"column:owner_id"`
+	AssetID            uuid.UUID  `gorm:"column:asset_id"`
+	Kind               string     `gorm:"column:kind"`
+	DoneOn             *time.Time `gorm:"column:done_on"`
+	ValidUntil         *time.Time `gorm:"column:valid_until"`
+	Result             string     `gorm:"column:result"`
+	GESClass           *string    `gorm:"column:ges_class"`
+	EnergyCostLow      *int64     `gorm:"column:energy_cost_low_cents"`
+	EnergyCostHigh     *int64     `gorm:"column:energy_cost_high_cents"`
+	EnergyCostYear     *int       `gorm:"column:energy_cost_year"`
+	EnergyCostYearFrom *int       `gorm:"column:energy_cost_year_from"`
+	NotRequiredReason  string     `gorm:"column:not_required_reason"`
+	DocumentID         *uuid.UUID `gorm:"column:document_id"`
+	Version            int        `gorm:"column:version"`
+	CreatedAt          time.Time  `gorm:"column:created_at"`
+	CreatedBy          string     `gorm:"column:created_by"`
+	UpdatedAt          time.Time  `gorm:"column:updated_at"`
+	UpdatedBy          string     `gorm:"column:updated_by"`
 }
 
 func (diagnosticRow) TableName() string { return "asset_diagnostics" }
@@ -91,11 +92,15 @@ type DiagnosticInput struct {
 	// (EnergyCostYear), which a listing shows (Q-144). On an update, a DPE
 	// whose date is unchanged keeps the GES class and the estimate it does
 	// not restate.
-	EnergyCostLowCents  *int64     `json:"energy_cost_low_cents,omitempty"`
-	EnergyCostHighCents *int64     `json:"energy_cost_high_cents,omitempty"`
-	EnergyCostYear      *int       `json:"energy_cost_year,omitempty" example:"2023"`
-	NotRequiredReason   string     `json:"not_required_reason"`
-	DocumentID          *uuid.UUID `json:"document_id"`
+	EnergyCostLowCents  *int64 `json:"energy_cost_low_cents,omitempty"`
+	EnergyCostHighCents *int64 `json:"energy_cost_high_cents,omitempty"`
+	EnergyCostYear      *int   `json:"energy_cost_year,omitempty" example:"2023"`
+	// EnergyCostYearFrom is the first year of the prices when the estimate
+	// rests on several (« 2021, 2022 et 2023 »), EnergyCostYear then being
+	// the last; absent for a single year (#371).
+	EnergyCostYearFrom *int       `json:"energy_cost_year_from,omitempty" example:"2021"`
+	NotRequiredReason  string     `json:"not_required_reason"`
+	DocumentID         *uuid.UUID `json:"document_id"`
 }
 
 // DiagnosticUpdate is the body of PUT /diagnostics/{id}: the diagnostic,
@@ -174,7 +179,8 @@ func diagnosticView(d diagnosticRow) DiagnosticView {
 	v := DiagnosticView{ID: d.ID, AssetID: d.AssetID, Version: d.Version, CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
 		DiagnosticInput: DiagnosticInput{Kind: DiagnosticKind(d.Kind), Result: d.Result, GESClass: d.GESClass,
 			EnergyCostLowCents: d.EnergyCostLow, EnergyCostHighCents: d.EnergyCostHigh, EnergyCostYear: d.EnergyCostYear,
-			NotRequiredReason: d.NotRequiredReason, DocumentID: d.DocumentID}}
+			EnergyCostYearFrom: d.EnergyCostYearFrom,
+			NotRequiredReason:  d.NotRequiredReason, DocumentID: d.DocumentID}}
 	if d.DoneOn != nil {
 		x := period.FromTime(*d.DoneOn)
 		v.DoneOn = &x
@@ -231,7 +237,14 @@ func (s Service) validateDiagnostic(in *DiagnosticInput) invariant.Fields {
 		case *yr <= 0 || *yr > today.Year:
 			f.Add("energy_cost_year", "L’année des prix de l’estimation est passée ou en cours.")
 		}
-	} else if in.GESClass != nil || in.EnergyCostLowCents != nil || in.EnergyCostHighCents != nil || in.EnergyCostYear != nil {
+		switch from := in.EnergyCostYearFrom; {
+		case from == nil:
+		case yr == nil:
+			f.Add("energy_cost_low_cents", "L’estimation des coûts annuels d’énergie comprend un montant bas, un montant haut et l’année des prix.")
+		case *from <= 0 || *from > *yr:
+			f.Add("energy_cost_year_from", "La première année des prix précède ou égale la dernière.")
+		}
+	} else if in.GESClass != nil || in.EnergyCostLowCents != nil || in.EnergyCostHighCents != nil || in.EnergyCostYear != nil || in.EnergyCostYearFrom != nil {
 		f.Add("ges_class", "La classe GES et l’estimation des coûts d’énergie appartiennent à un DPE réalisé.")
 	}
 	return f
@@ -248,8 +261,8 @@ func keepDPEFigures(d *diagnosticRow, cur diagnosticRow, clearGES, clearCost boo
 	if d.GESClass == nil && !clearGES {
 		d.GESClass = cur.GESClass
 	}
-	if d.EnergyCostLow == nil && d.EnergyCostHigh == nil && d.EnergyCostYear == nil && !clearCost {
-		d.EnergyCostLow, d.EnergyCostHigh, d.EnergyCostYear = cur.EnergyCostLow, cur.EnergyCostHigh, cur.EnergyCostYear
+	if d.EnergyCostLow == nil && d.EnergyCostHigh == nil && d.EnergyCostYear == nil && d.EnergyCostYearFrom == nil && !clearCost {
+		d.EnergyCostLow, d.EnergyCostHigh, d.EnergyCostYear, d.EnergyCostYearFrom = cur.EnergyCostLow, cur.EnergyCostHigh, cur.EnergyCostYear, cur.EnergyCostYearFrom
 	}
 }
 
@@ -272,7 +285,7 @@ func validateClears(in DiagnosticUpdate) invariant.Fields {
 	if in.ClearGESClass && in.GESClass != nil {
 		f.Add("clear_ges_class", "La classe GES est donnée et effacée à la fois ; choisissez.")
 	}
-	if in.ClearEnergyCost && (in.EnergyCostLowCents != nil || in.EnergyCostHighCents != nil || in.EnergyCostYear != nil) {
+	if in.ClearEnergyCost && (in.EnergyCostLowCents != nil || in.EnergyCostHighCents != nil || in.EnergyCostYear != nil || in.EnergyCostYearFrom != nil) {
 		f.Add("clear_energy_cost", "L’estimation des coûts d’énergie est donnée et effacée à la fois ; choisissez.")
 	}
 	return f
@@ -280,7 +293,7 @@ func validateClears(in DiagnosticUpdate) invariant.Fields {
 
 func diagnosticRowFrom(in DiagnosticInput) diagnosticRow {
 	d := diagnosticRow{Kind: string(in.Kind), Result: in.Result, GESClass: in.GESClass, EnergyCostLow: in.EnergyCostLowCents,
-		EnergyCostHigh: in.EnergyCostHighCents, EnergyCostYear: in.EnergyCostYear, NotRequiredReason: in.NotRequiredReason, DocumentID: in.DocumentID}
+		EnergyCostHigh: in.EnergyCostHighCents, EnergyCostYear: in.EnergyCostYear, EnergyCostYearFrom: in.EnergyCostYearFrom, NotRequiredReason: in.NotRequiredReason, DocumentID: in.DocumentID}
 	if in.DoneOn != nil {
 		t := in.DoneOn.Time()
 		d.DoneOn = &t
@@ -492,8 +505,9 @@ func (Repository) UpdateDiagnostic(ctx context.Context, d diagnosticRow, version
 	res := t.Model(&diagnosticRow{}).Where("id = ? AND version = ?", d.ID, version).Updates(map[string]any{
 		"done_on": d.DoneOn, "valid_until": d.ValidUntil, "result": d.Result, "ges_class": d.GESClass,
 		"energy_cost_low_cents": d.EnergyCostLow, "energy_cost_high_cents": d.EnergyCostHigh, "energy_cost_year": d.EnergyCostYear,
-		"not_required_reason": d.NotRequiredReason,
-		"document_id":         d.DocumentID, "version": version + 1, "updated_at": d.UpdatedAt, "updated_by": d.UpdatedBy,
+		"energy_cost_year_from": d.EnergyCostYearFrom,
+		"not_required_reason":   d.NotRequiredReason,
+		"document_id":           d.DocumentID, "version": version + 1, "updated_at": d.UpdatedAt, "updated_by": d.UpdatedBy,
 	})
 	if res.Error != nil {
 		return res.Error

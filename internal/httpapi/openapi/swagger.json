@@ -22556,6 +22556,9 @@
                 "energy_cost_year": {
                     "type": "integer"
                 },
+                "energy_cost_year_from": {
+                    "type": "integer"
+                },
                 "excessive_wording": {
                     "type": "string"
                 },
@@ -24491,6 +24494,11 @@
                     "type": "integer",
                     "example": 2023
                 },
+                "energy_cost_year_from": {
+                    "description": "EnergyCostYearFrom is the first year of the prices when the estimate\nrests on several (« 2021, 2022 et 2023 »), EnergyCostYear then being\nthe last; absent for a single year (#371).",
+                    "type": "integer",
+                    "example": 2021
+                },
                 "ges_class": {
                     "description": "GESClass is a DPE's greenhouse-gas class (A to G), which a listing\nshows (Q-144).",
                     "type": "string",
@@ -24574,6 +24582,11 @@
                     "type": "integer",
                     "example": 2023
                 },
+                "energy_cost_year_from": {
+                    "description": "EnergyCostYearFrom is the first year of the prices when the estimate\nrests on several (« 2021, 2022 et 2023 »), EnergyCostYear then being\nthe last; absent for a single year (#371).",
+                    "type": "integer",
+                    "example": 2021
+                },
                 "ges_class": {
                     "description": "GESClass is a DPE's greenhouse-gas class (A to G), which a listing\nshows (Q-144).",
                     "type": "string",
@@ -24635,6 +24648,11 @@
                 "energy_cost_year": {
                     "type": "integer",
                     "example": 2023
+                },
+                "energy_cost_year_from": {
+                    "description": "EnergyCostYearFrom is the first year of the prices when the estimate\nrests on several (« 2021, 2022 et 2023 »), EnergyCostYear then being\nthe last; absent for a single year (#371).",
+                    "type": "integer",
+                    "example": 2021
                 },
                 "expires_on": {
                     "description": "ExpiresOn is the last day the diagnostic is valid, when it expires:\nthe earlier of valid_until and its legal validity from legal_params\n(an ERP is valid 6 months whatever its report says), as the lease\nblockers and the calendar read it.",

@@ -28,6 +28,8 @@ func TestListingTemplates(t *testing.T) {
 	zoned.RentControlled, zoned.ReferenceRentPerM2, zoned.ReferenceRentMaxPerM2, zoned.ReferenceRentMaxCents = true, 1800, 2160, 97200
 	furnished := base
 	furnished.Furnished, furnished.ChargesMode, furnished.ExcessiveWording, furnished.EnergyClass = true, "flat", "", "C"
+	period2123 := base
+	period2123.EnergyCostYearFrom = 2021
 	box := Doc{Number: base.Number, IssuedOn: base.IssuedOn, Title: "Box fermé", AvailableOn: base.AvailableOn, RentCents: 9000,
 		ChargesMode: "provision", TotalCents: 9000}
 	cases := []struct {
@@ -41,6 +43,8 @@ func TestListingTemplates(t *testing.T) {
 		{"rent controlled", zoned, []string{"loyer de référence 18,00", "loyer de référence majoré 21,60"}, nil},
 		{"furnished, flat rate", furnished, []string{"Logement meublé", "(forfait)"}, []string{"excessive"}},
 		{"box", box, []string{"Box ou stationnement", "Box fermé"}, []string{"Classe énergie", "pièce"}},
+		{"one price year", base, []string{"prix moyens de l’énergie de 2023)"}, []string{"2021"}},
+		{"a price period (#371)", period2123, []string{"prix moyens de l’énergie de 2021 à 2023)"}, nil},
 	}
 	r := document.Renderer{}
 	for _, tc := range cases {

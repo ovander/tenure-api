@@ -2578,7 +2578,8 @@ Readings taken in this spec, the conservative way:
 
 Readings taken building the draft (slice 1b-i, #306), the conservative way:
 - **Facts Tenure lacked.** The mentions need the DPE's greenhouse-gas class and its estimate of
-  annual energy costs (low, high and the year of the prices), the asset's number of main rooms,
+  annual energy costs (low, high and the year of the prices, or its first and last years when
+  the report indexes them on several: owner decision 2026-12-17, #371), the asset's number of main rooms,
   and in a rent-controlled zone the reference rent (non majoré). The first ones are optional
   columns of the DPE and the asset; the reference rent sits in legal_params `listing`
   (`reference_rent`, keyed by zone and category as `rent_control.zone_ceiling`, empty until an

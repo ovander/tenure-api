@@ -173,7 +173,7 @@ func latestDPE(diags []portfolio.DiagnosticView) *DPE {
 	if best == nil {
 		return nil
 	}
-	out := &DPE{EnergyClass: best.Result, ExpiresOn: best.ExpiresOn, CostYear: best.EnergyCostYear}
+	out := &DPE{EnergyClass: best.Result, ExpiresOn: best.ExpiresOn, CostYear: best.EnergyCostYear, CostYearFrom: best.EnergyCostYearFrom}
 	if best.GESClass != nil {
 		out.GESClass = *best.GESClass
 	}

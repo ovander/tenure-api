@@ -49,7 +49,9 @@ type DPE struct {
 	CostLowCents  *money.Cents
 	CostHighCents *money.Cents
 	CostYear      *int
-	ExpiresOn     *period.Date
+	// CostYearFrom is the first year of the prices, for a period (#371).
+	CostYearFrom *int
+	ExpiresOn    *period.Date
 }
 
 // Facts are what the checks of a listing read: its terms, its asset (with
@@ -82,6 +84,7 @@ type Mentions struct {
 	EnergyCostLowCents    *money.Cents `json:"energy_cost_low_cents,omitempty"`
 	EnergyCostHighCents   *money.Cents `json:"energy_cost_high_cents,omitempty"`
 	EnergyCostYear        *int         `json:"energy_cost_year,omitempty"`
+	EnergyCostYearFrom    *int         `json:"energy_cost_year_from,omitempty"`
 	ExcessiveWording      string       `json:"excessive_wording,omitempty"`
 	ReferenceRentCents    *money.Cents `json:"reference_rent_cents,omitempty"`
 	ReferenceRentMaxCents *money.Cents `json:"reference_rent_max_cents,omitempty"`
@@ -263,6 +266,7 @@ func checkDPE(c *Checks, f Facts, asOf period.Date, rules params.Listing, ps par
 		miss("energy_cost", "Indiquez l’estimation des coûts annuels d’énergie du DPE et l’année des prix.")
 	} else {
 		c.Mentions.EnergyCostLowCents, c.Mentions.EnergyCostHighCents, c.Mentions.EnergyCostYear = d.CostLowCents, d.CostHighCents, d.CostYear
+		c.Mentions.EnergyCostYearFrom = d.CostYearFrom
 	}
 	// The worse of the two classes decides, as the DPE's own label does.
 	worst := d.EnergyClass
