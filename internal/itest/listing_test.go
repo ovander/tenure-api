@@ -237,6 +237,10 @@ func TestListing(t *testing.T) {
 				t.Errorf("the first price year read back: %v", d.From)
 			}
 		}
+		// The database keeps a single year in one form too (Graphify, #372).
+		if _, err := env.super.Exec(`UPDATE asset_diagnostics SET energy_cost_year_from = energy_cost_year WHERE id = $1`, dpe.ID); err == nil {
+			t.Error("a first price year equal to the last is stored")
+		}
 		// Restated without the new figures, the same report keeps them.
 		if r := call(t, "PUT", "/diagnostics/"+dpe.ID, req{tok: tok, ifMatch: etag(dpe.Version), body: map[string]any{"kind": "dpe", "done_on": done, "result": "D"}}); r.Status != 200 {
 			t.Fatalf("a DPE restated without its figures: %d %s", r.Status, r.Body)
