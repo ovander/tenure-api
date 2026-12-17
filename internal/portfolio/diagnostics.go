@@ -258,7 +258,9 @@ func (s Service) validateDiagnostic(in *DiagnosticInput) invariant.Fields {
 // keepDPEFigures carries over the GES class and the energy-cost estimate a
 // DPE update does not restate, as long as it is the same report (same date):
 // a client that does not know these fields never erases them. A figure the
-// update clears explicitly is not carried over (#316).
+// update clears explicitly is not carried over (#316). The estimate — its
+// amounts, its last year and its first year — is restated as a whole: given
+// without a first year, it is a single year (#372).
 func keepDPEFigures(d *diagnosticRow, cur diagnosticRow, clearGES, clearCost bool) {
 	if d.Kind != string(DiagnosticDPE) || d.DoneOn == nil || cur.DoneOn == nil || !d.DoneOn.Equal(*cur.DoneOn) {
 		return
