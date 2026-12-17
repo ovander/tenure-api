@@ -118,6 +118,10 @@ func TestValidateDiagnosticPricePeriod(t *testing.T) {
 		if bad != c.bad {
 			t.Errorf("%s: energy_cost_year_from refused = %v, want %v", c.name, bad, c.bad)
 		}
+		// A single year has one form: no first year (Graphify, #372).
+		if c.name == "the same year twice" && in.EnergyCostYearFrom != nil {
+			t.Errorf("the same year twice keeps a first year %d", *in.EnergyCostYearFrom)
+		}
 	}
 	// Without an estimate, no first year.
 	in := DiagnosticInput{Kind: DiagnosticDPE, DoneOn: &done, Result: "D", EnergyCostYearFrom: ptr(2021)}
