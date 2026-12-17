@@ -2,6 +2,7 @@ package portfolio
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -87,5 +88,66 @@ func TestValidateClears(t *testing.T) {
 	notRequired := DiagnosticInput{Kind: DiagnosticDPE, NotRequiredReason: "box"}
 	if m := fields(DiagnosticUpdate{DiagnosticInput: notRequired, ClearGESClass: true}); !m["clear_ges_class"] {
 		t.Errorf("a DPE declared not required: %v", m)
+	}
+}
+
+// A DPE's prices may cover a period: energy_cost_year_from, the first year,
+// goes with an estimate and is at most energy_cost_year, the last (#371).
+func TestValidateDiagnosticPricePeriod(t *testing.T) {
+	s := Service{Now: func() time.Time { return time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC) }}
+	done := period.NewDate(2026, 11, 1)
+	base := DiagnosticInput{Kind: DiagnosticDPE, DoneOn: &done, Result: "D",
+		EnergyCostLowCents: ptr(int64(90000)), EnergyCostHighCents: ptr(int64(124000)), EnergyCostYear: ptr(2023)}
+	for _, c := range []struct {
+		name string
+		from *int
+		yr   *int
+		bad  bool
+	}{
+		{"one year", nil, ptr(2023), false},
+		{"a period", ptr(2021), ptr(2023), false},
+		{"the same year twice", ptr(2023), ptr(2023), false},
+		{"first after last", ptr(2024), ptr(2023), true},
+		{"first not positive", ptr(0), ptr(2023), true},
+	} {
+		in := base
+		in.EnergyCostYearFrom, in.EnergyCostYear = c.from, c.yr
+		bad := false
+		for _, f := range s.validateDiagnostic(&in) {
+			bad = bad || f.Field == "energy_cost_year_from"
+			// The message says what is wrong, not the rule (Graphify, #372).
+			if f.Field == "energy_cost_year_from" && !strings.Contains(f.Message, "ne peut pas suivre") {
+				t.Errorf("%s: message %q", c.name, f.Message)
+			}
+		}
+		if bad != c.bad {
+			t.Errorf("%s: energy_cost_year_from refused = %v, want %v", c.name, bad, c.bad)
+		}
+		// A single year has one form: no first year (Graphify, #372).
+		if c.name == "the same year twice" && in.EnergyCostYearFrom != nil {
+			t.Errorf("the same year twice keeps a first year %d", *in.EnergyCostYearFrom)
+		}
+	}
+	// A missing last year is reported once, not again for the first year
+	// (Graphify cleanup, #372).
+	noYear := base
+	noYear.EnergyCostYear, noYear.EnergyCostYearFrom = nil, ptr(2021)
+	n := 0
+	for _, f := range s.validateDiagnostic(&noYear) {
+		if f.Field == "energy_cost_low_cents" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("a missing last year reported %d times", n)
+	}
+	// Without an estimate, no first year.
+	in := DiagnosticInput{Kind: DiagnosticDPE, DoneOn: &done, Result: "D", EnergyCostYearFrom: ptr(2021)}
+	refused := false
+	for _, f := range s.validateDiagnostic(&in) {
+		refused = refused || f.Field == "energy_cost_low_cents"
+	}
+	if !refused {
+		t.Error("a first year without an estimate is accepted")
 	}
 }

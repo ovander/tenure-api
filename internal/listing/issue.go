@@ -43,7 +43,7 @@ func init() {
 
 // DocumentTemplate is the version of the listing's templates (the PDF and
 // the text of the export).
-const DocumentTemplate = "v1"
+const DocumentTemplate = "v2"
 
 // DocPhoto is a photo printed on the listing.
 type DocPhoto struct {
@@ -78,6 +78,7 @@ type Doc struct {
 	EnergyCostLowCents    money.Cents
 	EnergyCostHighCents   money.Cents
 	EnergyCostYear        int
+	EnergyCostYearFrom    int
 	ExcessiveWording      string
 	Photos                []DocPhoto
 }
@@ -123,6 +124,9 @@ func doc(f Facts, address string, c Checks) Doc {
 	}
 	if m.EnergyCostYear != nil {
 		d.EnergyCostYear = *m.EnergyCostYear
+	}
+	if m.EnergyCostYearFrom != nil {
+		d.EnergyCostYearFrom = *m.EnergyCostYearFrom
 	}
 	return d
 }

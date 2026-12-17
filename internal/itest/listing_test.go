@@ -218,8 +218,52 @@ func TestListing(t *testing.T) {
 			"ges_class": "e", "energy_cost_low_cents": 90000, "energy_cost_high_cents": 80000, "energy_cost_year": 2023}}); r.Status != 422 {
 			t.Errorf("an estimate low above high: %d %s", r.Status, r.Body)
 		}
-		call(t, "POST", "/assets/"+asset+"/diagnostics", req{tok: tok, body: map[string]any{"kind": "dpe", "done_on": done, "result": "D",
-			"ges_class": "e", "energy_cost_low_cents": 90000, "energy_cost_high_cents": 124000, "energy_cost_year": 2023}}).json(t, &dpe)
+		// A period of price years ends at the last one (#371).
+		if r := call(t, "POST", "/assets/"+asset+"/diagnostics", req{tok: tok, body: map[string]any{"kind": "dpe", "done_on": done, "result": "D",
+			"ges_class": "e", "energy_cost_low_cents": 90000, "energy_cost_high_cents": 124000, "energy_cost_year": 2023,
+			"energy_cost_year_from": 2024}}); r.Status != 422 || !strings.Contains(string(r.Body), "energy_cost_year_from") {
+			t.Errorf("a first price year after the last: %d %s", r.Status, r.Body)
+		}
+		if r := call(t, "POST", "/assets/"+asset+"/diagnostics", req{tok: tok, body: map[string]any{"kind": "dpe", "done_on": done, "result": "D",
+			"ges_class": "e", "energy_cost_low_cents": 90000, "energy_cost_high_cents": 124000, "energy_cost_year": 2023,
+			"energy_cost_year_from": 2021}}); r.Status != 201 {
+			t.Fatalf("a DPE with a price period: %d %s", r.Status, r.Body)
+		} else {
+			r.json(t, &dpe)
+		}
+		var diags []struct {
+			ID   string `json:"id"`
+			From *int   `json:"energy_cost_year_from"`
+		}
+		call(t, "GET", "/assets/"+asset+"/diagnostics", req{tok: tok}).json(t, &diags)
+		found := false
+		for _, d := range diags {
+			if d.ID == dpe.ID {
+				found = true
+				if d.From == nil || *d.From != 2021 {
+					t.Errorf("the first price year read back: %v", d.From)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("the DPE %s is not among the asset's diagnostics", dpe.ID)
+		}
+		// Restated with a single year, the same report drops its first year
+		// (Graphify on tenure-web#158).
+		if r := call(t, "PUT", "/diagnostics/"+dpe.ID, req{tok: tok, ifMatch: etag(dpe.Version), body: map[string]any{"kind": "dpe", "done_on": done,
+			"result": "D", "ges_class": "e", "energy_cost_low_cents": 90000, "energy_cost_high_cents": 124000, "energy_cost_year": 2023}}); r.Status != 200 {
+			t.Fatalf("a period restated as one year: %d %s", r.Status, r.Body)
+		} else {
+			r.json(t, &dpe)
+		}
+		if n := superCount(t, `SELECT count(*) FROM asset_diagnostics WHERE id = $1 AND energy_cost_year_from IS NULL AND energy_cost_year = 2023`, dpe.ID); n != 1 {
+			t.Error("a period restated as one year kept its first year")
+		}
+		// The database keeps a single year in one form too (Graphify, #372).
+		if _, err := env.super.Exec(`UPDATE asset_diagnostics SET energy_cost_year_from = energy_cost_year WHERE id = $1`, dpe.ID); err == nil ||
+			!strings.Contains(err.Error(), "asset_diagnostics_price_period") {
+			t.Errorf("a first price year equal to the last is not refused by its constraint: %v", err)
+		}
 		// Restated without the new figures, the same report keeps them.
 		if r := call(t, "PUT", "/diagnostics/"+dpe.ID, req{tok: tok, ifMatch: etag(dpe.Version), body: map[string]any{"kind": "dpe", "done_on": done, "result": "D"}}); r.Status != 200 {
 			t.Fatalf("a DPE restated without its figures: %d %s", r.Status, r.Body)
