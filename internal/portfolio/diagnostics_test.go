@@ -123,6 +123,19 @@ func TestValidateDiagnosticPricePeriod(t *testing.T) {
 			t.Errorf("the same year twice keeps a first year %d", *in.EnergyCostYearFrom)
 		}
 	}
+	// A missing last year is reported once, not again for the first year
+	// (Graphify cleanup, #372).
+	noYear := base
+	noYear.EnergyCostYear, noYear.EnergyCostYearFrom = nil, ptr(2021)
+	n := 0
+	for _, f := range s.validateDiagnostic(&noYear) {
+		if f.Field == "energy_cost_low_cents" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("a missing last year reported %d times", n)
+	}
 	// Without an estimate, no first year.
 	in := DiagnosticInput{Kind: DiagnosticDPE, DoneOn: &done, Result: "D", EnergyCostYearFrom: ptr(2021)}
 	refused := false

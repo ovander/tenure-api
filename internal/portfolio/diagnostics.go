@@ -239,8 +239,10 @@ func (s Service) validateDiagnostic(in *DiagnosticInput) invariant.Fields {
 		}
 		switch from := in.EnergyCostYearFrom; {
 		case from == nil:
-		case yr == nil:
+		case yr == nil && lo == nil && hi == nil:
+			// A first year alone; an incomplete estimate is reported above, once.
 			f.Add("energy_cost_low_cents", "L’estimation des coûts annuels d’énergie comprend un montant bas, un montant haut et l’année des prix.")
+		case yr == nil:
 		case *from <= 0 || *from > *yr:
 			f.Add("energy_cost_year_from", "La première année des prix précède ou égale la dernière.")
 		case *from == *yr:
