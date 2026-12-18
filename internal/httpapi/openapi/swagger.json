@@ -24557,7 +24557,7 @@
             "type": "object",
             "properties": {
                 "clear_energy_cost": {
-                    "description": "ClearEnergyCost erases the DPE's estimate of annual energy costs (low,\nhigh, year of the prices).",
+                    "description": "ClearEnergyCost erases the DPE's estimate of annual energy costs (low,\nhigh, the year of the prices and its first year).",
                     "type": "boolean"
                 },
                 "clear_ges_class": {
