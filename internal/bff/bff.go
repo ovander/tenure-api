@@ -2,7 +2,9 @@
 // never holds an OAuth token. tenure is Socrate's confidential client; it runs
 // the authorization-code flow with PKCE server-side, keeps the tokens in an
 // encrypted server-side session (backendkit bff) and gives the browser only an
-// HttpOnly, SameSite=Strict, __Host- session cookie.
+// HttpOnly, SameSite=Lax, __Host- session cookie: Lax so that a link from
+// another site (a webmail) arrives signed in, unsafe requests still needing
+// X-CSRF-Token (owner decision 2026-12-17, #375).
 //
 // The web bundle and the API share one origin, so the session is turned into
 // a bearer in process rather than through a proxy: Authenticate runs in front
@@ -101,7 +103,7 @@ func New(cfg Config, oauth OAuth, sessions kit.SessionStore, pending kit.Pending
 	}
 	secure := cfg.PublicURL.Scheme == "https"
 	return &Server{cfg: cfg, oauth: oauth, sessions: sessions, pending: pending, now: now,
-		gw:    &kit.Gateway{Store: sessions, Cookie: kit.CookieConfig{Name: SessionCookie, Secure: secure}, Refresher: oauth, Now: now},
+		gw:    &kit.Gateway{Store: sessions, Cookie: kit.CookieConfig{Name: SessionCookie, Secure: secure, Lax: true}, Refresher: oauth, Now: now},
 		login: kit.LoginBinding{Cookie: kit.CookieConfig{Name: LoginCookie, Secure: secure}, TTL: kit.DefaultPendingLoginTTL}}
 }
 

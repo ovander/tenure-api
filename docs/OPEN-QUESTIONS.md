@@ -727,7 +727,11 @@ browser cannot ask Socrate for that itself:
 - logins and logouts are logged (slog, subject only), not audit events: Socrate audits sign-ins,
   and the owner audit chain starts with a scope;
 - logout revokes the refresh token and ends the tenure session; it does not end the user's
-  Socrate SSO session, so the next login may not ask for a password.
+  Socrate SSO session, so the next login may not ask for a password;
+- the session cookie is SameSite=Lax, no longer Strict (owner decision 2026-12-17, #375): with
+  Strict, a link opened from a webmail or another site arrived without it, and Tenure looked
+  signed out (browser test of 1 December). Lax still keeps the cookie off cross-site unsafe
+  requests, and X-CSRF-Token stays required on every unsafe one.
 
 ## Raised by slice 7
 
