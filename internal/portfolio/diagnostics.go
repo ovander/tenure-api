@@ -112,7 +112,7 @@ type DiagnosticUpdate struct {
 	// ClearGESClass erases the DPE's GES class.
 	ClearGESClass bool `json:"clear_ges_class,omitempty"`
 	// ClearEnergyCost erases the DPE's estimate of annual energy costs (low,
-	// high, year of the prices).
+	// high, the year of the prices and its first year).
 	ClearEnergyCost bool `json:"clear_energy_cost,omitempty"`
 }
 
