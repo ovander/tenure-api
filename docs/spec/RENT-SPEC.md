@@ -445,7 +445,7 @@ From the first release every business change is recorded in an append-only, hash
 | --- | --- |
 | Authentication | Socrate OIDC with PKCE; MFA mandatory for owner and admin roles; access tokens 15 min, refresh 8 h, revocable; step-up re-authentication before issuing a tax summary, changing grants or parameters, defined as auth\_time at most 5 minutes old and mfa present in amr; a token without auth\_time is refused for these routes |
 | Authorisation | RLS on every owner table, API role without BYPASSRLS, grants table reviewed in the audit log, deny-by-default routes |
-| Transport and headers | TLS 1.2+ only via Caddy, HSTS, CSP without inline scripts; no token ever reaches the browser: a Backend-for-Frontend in tenure holds them server-side and the browser gets only a `__Host-`, HttpOnly, SameSite=Strict session cookie, with a CSRF token on every unsafe request |
+| Transport and headers | TLS 1.2+ only via Caddy, HSTS, CSP without inline scripts; no token ever reaches the browser: a Backend-for-Frontend in tenure holds them server-side and the browser gets only a `__Host-`, HttpOnly, SameSite=Lax session cookie (Lax so that a link from a webmail opens Tenure signed in: owner decision 2026-12-17), with a CSRF token on every unsafe request |
 | Data at rest | Encrypted PostgreSQL volume and bucket (SSE), encrypted backups, keys managed by the hosting provider’s KMS, rotation yearly |
 | Residency | All data and backups hosted in the EU, provider DPA signed, no third-party processor for tenant data in phase 1 |
 | Uploads | Allowed types PDF, images, CSV/OFX; size caps; antivirus scan before archiving; never served inline from the API |

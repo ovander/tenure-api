@@ -196,7 +196,7 @@ testdata/inventory/            inventory templates (French), the seed of invento
   `/bff/*` (login, callback, session, logout); a CI test walks the router and fails if any
   `/api/v1` route answers without one.
 - Browsers never hold a token (RENT-BE-001 §4): tenure is Socrate's confidential client, the
-  session is a `__Host-` HttpOnly SameSite=Strict cookie, unsafe requests carry `X-CSRF-Token`,
+  session is a `__Host-` HttpOnly SameSite=Lax cookie (a link from a webmail arrives signed in; owner decision, #375), unsafe requests carry `X-CSRF-Token`,
   and `internal/bff` turns the session into a bearer in front of `internal/auth`.
 - Routes tagged `step_up` (tax issue, grants, params, exports) require `auth_time` at most
   5 minutes old and `mfa` in `amr` (read through `internal/auth`'s accessor over backendkit's

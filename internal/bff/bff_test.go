@@ -178,7 +178,7 @@ func TestSessionAndBearer(t *testing.T) {
 		t.Errorf("anonymous session: %s", r.Body)
 	}
 	c := x.login(t, "")
-	if !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteStrictMode {
+	if !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode {
 		t.Errorf("session cookie %+v", c)
 	}
 	r := x.do("GET", "/bff/session", []*http.Cookie{c}, nil)
