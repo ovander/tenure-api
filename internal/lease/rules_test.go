@@ -300,7 +300,11 @@ func TestCheckDiagnostics(t *testing.T) {
 	ds := complete()
 	handEntered := flatAsset
 	handEntered.DPEClass = ptr(worst)
-	if errs, _ := CheckDiagnostics([]portfolio.AssetView{handEntered, boxAsset}, ds, on, ps); has(errs, TypeDPEClassForbidden) {
+	errs, err := CheckDiagnostics([]portfolio.AssetView{handEntered, boxAsset}, ds, on, ps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if has(errs, TypeDPEClassForbidden) {
 		t.Errorf("asset class %s read: %v", worst, types(errs))
 	}
 }
