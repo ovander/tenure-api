@@ -60,7 +60,7 @@ Seven entities carry the whole system; everything billed or declared is derived 
 | Entity | Key attributes | Rules |
 | --- | --- | --- |
 | Owner | legal name, address, tax id (SPI), ownership share per asset (%) | One owner account = one Socrate identity; co-ownership splits income and expenses pro rata |
-| Asset | kind (house / apartment / box), address, lot number, surface (m²), furnished (y/n), DPE class, acquisition date and price | Immutable kind; a box may be attached to a dwelling asset for a combined lease |
+| Asset | kind (house / apartment / box), address, lot number, surface (m²), furnished (y/n), DPE class (read from the asset's DPE diagnostic, never entered on the asset, #381), acquisition date and price | Immutable kind; a box may be attached to a dwelling asset for a combined lease |
 | Tenant | name(s), contact, guarantor | Several tenants on one lease (solidarité) |
 | Lease | assets\[\], tenants\[\], kind, start date, term, base rent (€), charges provision (€), deposit (€), IRL reference quarter and index, revision month, due day, special clauses | Exactly one active lease per asset at a time; end = notice, expiry or termination event |
 | Guarantee | lease, kind (deposit, surety, Visale, insurance), guarantor, amount (€), term, status, document | Combination rules per RENT-SPEC-008 |

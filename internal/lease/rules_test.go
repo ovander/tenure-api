@@ -295,12 +295,17 @@ func TestCheckDiagnostics(t *testing.T) {
 		t.Errorf("expired electricity subject: %+v", expired)
 	}
 
-	// The worse of the asset's recorded class and the DPE's result counts.
+	// Only the DPE's result counts: a class on the asset itself is not read
+	// (owner decision, #381).
 	ds := complete()
-	worse := flatAsset
-	worse.DPEClass = ptr(worst)
-	if errs, _ := CheckDiagnostics([]portfolio.AssetView{worse, boxAsset}, ds, on, ps); !has(errs, TypeDPEClassForbidden) {
-		t.Errorf("asset class %s ignored: %v", worst, types(errs))
+	handEntered := flatAsset
+	handEntered.DPEClass = ptr(worst)
+	errs, err := CheckDiagnostics([]portfolio.AssetView{handEntered, boxAsset}, ds, on, ps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if has(errs, TypeDPEClassForbidden) {
+		t.Errorf("asset class %s read: %v", worst, types(errs))
 	}
 }
 
