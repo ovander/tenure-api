@@ -380,6 +380,23 @@ func (s Service) BlockersInTx(ctx context.Context, sc db.Scope, id uuid.UUID) (B
 	return BlockersView{Generation: blockers(gen), Activation: blockers(act), Warnings: blockers(warn)}, nil
 }
 
+// contractAssets returns the lease's assets as the contract states them, each
+// with the class of its own DPE, which portfolio reads by asset (#381); a box
+// at its dwelling's address gets none (Graphify, #382).
+func contractAssets(as []portfolio.AssetView) []document.ContractAsset {
+	out := make([]document.ContractAsset, len(as))
+	for i, a := range as {
+		out[i] = document.ContractAsset{Kind: string(a.Kind), Address: a.Address, Lot: a.Lot}
+		if a.SurfaceHundredthsM2 != nil {
+			out[i].SurfaceHundredthsM2 = *a.SurfaceHundredthsM2
+		}
+		if a.DPEClass != nil {
+			out[i].DPEClass = *a.DPEClass
+		}
+	}
+	return out
+}
+
 func assetLabel(a portfolio.AssetView) string {
 	label := a.Address
 	if a.Lot != "" {
@@ -509,12 +526,8 @@ func (s Service) GenerateContract(ctx context.Context, p *auth.Principal, reques
 			data.Tenants = append(data.Tenants, document.ContractTenant{Name: strings.Join(t.Names, " et "), Solidary: solidary[t.ID]})
 		}
 		labels := map[uuid.UUID]string{}
+		data.Assets = contractAssets(f.assets)
 		for _, a := range f.assets {
-			ca := document.ContractAsset{Kind: string(a.Kind), Address: a.Address, Lot: a.Lot}
-			if a.SurfaceHundredthsM2 != nil {
-				ca.SurfaceHundredthsM2 = *a.SurfaceHundredthsM2
-			}
-			data.Assets = append(data.Assets, ca)
 			data.Copropriete = data.Copropriete || a.Kind == portfolio.KindApartment
 			labels[a.ID] = assetLabel(a)
 		}
@@ -523,14 +536,6 @@ func (s Service) GenerateContract(ctx context.Context, p *auth.Principal, reques
 				NotRequiredReason: d.NotRequiredReason}
 			if exp, expires := Expiry(d, rule); expires {
 				cd.ValidUntil = &exp
-			}
-			// The DPE's class is the asset's only class (#381).
-			if d.Kind == portfolio.DiagnosticDPE && d.NotRequiredReason == "" {
-				for i := range data.Assets {
-					if labels[d.AssetID] == assetLabel(f.assets[i]) && data.Assets[i].DPEClass == "" {
-						data.Assets[i].DPEClass = d.Result
-					}
-				}
 			}
 			data.Diagnostics = append(data.Diagnostics, cd)
 		}
