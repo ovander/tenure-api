@@ -24301,6 +24301,7 @@
                     "type": "boolean"
                 },
                 "dpe_class": {
+                    "description": "DPEClass is read-only: the class of the asset's DPE diagnostic, none\nwithout one or for a DPE declared not required (#381). A class sent\nis ignored, so that older clients still sending it keep working.",
                     "type": "string"
                 },
                 "furnished": {
@@ -24388,6 +24389,7 @@
                     "type": "string"
                 },
                 "dpe_class": {
+                    "description": "DPEClass is read-only: the class of the asset's DPE diagnostic, none\nwithout one or for a DPE declared not required (#381). A class sent\nis ignored, so that older clients still sending it keep working.",
                     "type": "string"
                 },
                 "furnished": {

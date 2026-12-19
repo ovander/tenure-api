@@ -54,8 +54,11 @@ type AssetInput struct {
 	SurfaceHundredthsM2 *int64    `json:"surface_hundredths_m2"`
 	// MainRooms is the number of main rooms (pièces principales), which a
 	// listing shows (Q-144). An update that does not restate it keeps it.
-	MainRooms      *int    `json:"main_rooms,omitempty" example:"3"`
-	Furnished      bool    `json:"furnished"`
+	MainRooms *int `json:"main_rooms,omitempty" example:"3"`
+	Furnished bool `json:"furnished"`
+	// DPEClass is read-only: the class of the asset's DPE diagnostic, none
+	// without one or for a DPE declared not required (#381). A class sent
+	// is ignored, so that older clients still sending it keep working.
 	DPEClass       *string `json:"dpe_class"`
 	ControlledZone bool    `json:"controlled_zone"`
 	// TenseZone is the zone tendue (Q-102); it is stored and returned as
@@ -272,7 +275,7 @@ func scoped(p *auth.Principal, requestID string) (db.Scope, error) {
 
 func assetView(a assetRow, shares []shareRow) AssetView {
 	v := AssetView{ID: a.ID, Version: a.Version, CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt, AssetInput: AssetInput{
-		Kind: AssetKind(a.Kind), Address: a.Address, Lot: a.Lot, MainRooms: a.MainRooms, Furnished: a.Furnished, DPEClass: a.DPEClass,
+		Kind: AssetKind(a.Kind), Address: a.Address, Lot: a.Lot, MainRooms: a.MainRooms, Furnished: a.Furnished,
 		ControlledZone: a.ControlledZone, TenseZone: a.TenseZone || a.ControlledZone, RentControlZone: a.RentControlZone, RentControlCategory: a.RentControlCategory,
 		CollectiveBuilding: a.CollectiveBuilding, AcquisitionCents: a.AcquisitionCents, ParentAssetID: a.ParentAssetID, Shares: []ShareView{}}}
 	if a.Surface != nil {
@@ -318,9 +321,22 @@ func (s Service) withShares(ctx context.Context, rows []assetRow) ([]AssetView, 
 	if err != nil {
 		return nil, err
 	}
+	diags, err := s.Repo.Diagnostics(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	dpe := map[uuid.UUID]string{}
+	for _, d := range diags {
+		if d.Kind == string(DiagnosticDPE) && d.NotRequiredReason == "" && d.Result != "" {
+			dpe[d.AssetID] = d.Result
+		}
+	}
 	out := make([]AssetView, len(rows))
 	for i, a := range rows {
 		out[i] = assetView(a, shares[a.ID])
+		if c, ok := dpe[a.ID]; ok {
+			out[i].DPEClass = &c
+		}
 	}
 	return out, nil
 }
@@ -389,9 +405,6 @@ func validateAsset(in *AssetInput, owner uuid.UUID) invariant.Fields {
 	if in.MainRooms != nil && *in.MainRooms <= 0 {
 		f.Add("main_rooms", "Le nombre de pièces principales est un entier positif.")
 	}
-	if in.DPEClass != nil && !strings.Contains("ABCDEFG", *in.DPEClass) || in.DPEClass != nil && len(*in.DPEClass) != 1 {
-		f.Add("dpe_class", "Classe DPE attendue : A à G.")
-	}
 	if in.AcquisitionCents != nil && *in.AcquisitionCents < 0 {
 		f.Add("acquisition_cents", "Le prix d’acquisition ne peut pas être négatif.")
 	}
@@ -422,7 +435,7 @@ func validateAsset(in *AssetInput, owner uuid.UUID) invariant.Fields {
 }
 
 func assetRowFrom(in AssetInput) assetRow {
-	a := assetRow{Kind: string(in.Kind), Address: in.Address, Lot: in.Lot, MainRooms: in.MainRooms, Furnished: in.Furnished, DPEClass: in.DPEClass,
+	a := assetRow{Kind: string(in.Kind), Address: in.Address, Lot: in.Lot, MainRooms: in.MainRooms, Furnished: in.Furnished,
 		ControlledZone: in.ControlledZone, TenseZone: in.TenseZone || in.ControlledZone, RentControlZone: in.RentControlZone, RentControlCategory: in.RentControlCategory,
 		CollectiveBuilding: in.CollectiveBuilding, AcquisitionCents: in.AcquisitionCents, ParentAssetID: in.ParentAssetID}
 	if in.SurfaceHundredthsM2 != nil {
@@ -531,6 +544,7 @@ func (s Service) UpdateAsset(ctx context.Context, p *auth.Principal, requestID s
 			return mapShareFK(err)
 		}
 		out = assetView(a, shares)
+		out.DPEClass = before.DPEClass
 		return audit.Record(ctx, "asset.update", audit.Entity{Type: "asset", ID: id.String()}, before, out)
 	})
 	return out, err

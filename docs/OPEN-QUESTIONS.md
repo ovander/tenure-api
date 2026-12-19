@@ -582,8 +582,11 @@ which Tenure records. Provisional, in `legal_params` `diagnostics`:
   (DPE 10 years, ERP 6 months, electricity and gas 6 years, lead 6 years, asbestos no expiry); a
   DPE made before 1 July 2021 is void;
 - validity is checked on the day of generation and again on the day of activation;
-- the DPE class used is the worse of `assets.dpe_class` and the DPE's result, and a class worse
-  than `rental_min_dpe_class` (F from 2025, loi Climat et résilience) blocks.
+- the DPE class used is the DPE's result, and a class worse than `rental_min_dpe_class` (F from
+  2025, loi Climat et résilience) blocks. The class once entered on the asset
+  (`assets.dpe_class`) is no longer read: an asset's `dpe_class` in the API is its DPE's class,
+  and a class sent with the asset is ignored (owner decision 2026-12-19, #381; it used to be the
+  worse of the two, which the asset list and sheet did not show).
 
 The lead diagnostic's unlimited validity when no lead is found is not modelled: the owner
 re-records it or declares it not required.

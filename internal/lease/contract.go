@@ -514,9 +514,6 @@ func (s Service) GenerateContract(ctx context.Context, p *auth.Principal, reques
 			if a.SurfaceHundredthsM2 != nil {
 				ca.SurfaceHundredthsM2 = *a.SurfaceHundredthsM2
 			}
-			if a.DPEClass != nil {
-				ca.DPEClass = *a.DPEClass
-			}
 			data.Assets = append(data.Assets, ca)
 			data.Copropriete = data.Copropriete || a.Kind == portfolio.KindApartment
 			labels[a.ID] = assetLabel(a)
@@ -527,6 +524,7 @@ func (s Service) GenerateContract(ctx context.Context, p *auth.Principal, reques
 			if exp, expires := Expiry(d, rule); expires {
 				cd.ValidUntil = &exp
 			}
+			// The DPE's class is the asset's only class (#381).
 			if d.Kind == portfolio.DiagnosticDPE && d.NotRequiredReason == "" {
 				for i := range data.Assets {
 					if labels[d.AssetID] == assetLabel(f.assets[i]) && data.Assets[i].DPEClass == "" {
