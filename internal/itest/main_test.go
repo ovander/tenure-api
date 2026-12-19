@@ -108,7 +108,8 @@ func setup(m *testing.M) (int, error) {
 		return 0, err
 	}
 	env.baseDSN = base
-	if env.super, err = sql.Open("pgx", base); err != nil {
+	// The fixtures' current_date is the day tenure reckons: Europe/Paris, not UTC.
+	if env.super, err = sql.Open("pgx", base+"&timezone=Europe%2FParis"); err != nil {
 		return 0, err
 	}
 	roles, err := os.ReadFile("../../deploy/sql/roles.sql")
