@@ -4,9 +4,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/ovander/tenure-api/internal/document"
 	"github.com/ovander/tenure-api/internal/money"
 	"github.com/ovander/tenure-api/internal/period"
+	"github.com/ovander/tenure-api/internal/portfolio"
 )
 
 func render(t *testing.T, class document.Class, version string, data any) string {
@@ -176,5 +178,20 @@ func TestSuretyBoxWithoutTermNorRevision(t *testing.T) {
 	html = render(t, "surety", SuretyTemplate, d)
 	if !strings.Contains(html, "durée de 12 mois") || !strings.Contains(html, "révisé chaque année") {
 		t.Errorf("surety with a term and a clause lost them")
+	}
+}
+
+// TestContractAssetsDPEClass: each asset states its own DPE's class, even when
+// a box shares its dwelling's address (Graphify, #382).
+func TestContractAssetsDPEClass(t *testing.T) {
+	flat, box := uuid.New(), uuid.New()
+	c := "C"
+	as := []portfolio.AssetView{
+		{ID: flat, AssetInput: portfolio.AssetInput{Kind: portfolio.KindApartment, Address: "2 rue de Lyon", DPEClass: &c}},
+		{ID: box, AssetInput: portfolio.AssetInput{Kind: portfolio.KindBox, Address: "2 rue de Lyon"}},
+	}
+	got := contractAssets(as)
+	if got[0].DPEClass != "C" || got[1].DPEClass != "" {
+		t.Errorf("DPE classes %q and %q, want C for the flat and none for the box", got[0].DPEClass, got[1].DPEClass)
 	}
 }

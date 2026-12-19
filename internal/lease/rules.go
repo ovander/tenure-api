@@ -248,14 +248,6 @@ func Expiry(d portfolio.DiagnosticView, rule params.Diagnostics) (period.Date, b
 	return portfolio.Expiry(d.DiagnosticInput, rule)
 }
 
-// worse returns the worse of two DPE classes ("" when unknown).
-func worse(a, b string) string {
-	if strings.Index(portfolio.DPEClasses, a) > strings.Index(portfolio.DPEClasses, b) {
-		return a
-	}
-	return b
-}
-
 // sameAddress reports whether two free-text addresses are the same, ignoring
 // case and spacing; an empty address matches nothing (fail closed).
 func sameAddress(a, b string) bool {
@@ -320,9 +312,6 @@ func CheckDiagnostics(assets []portfolio.AssetView, diags []portfolio.Diagnostic
 		class := ""
 		if d, ok := byKind[portfolio.DiagnosticDPE]; ok && d.NotRequiredReason == "" {
 			class = d.Result
-		}
-		if a.DPEClass != nil && *a.DPEClass != "" {
-			class = worse(class, strings.ToUpper(*a.DPEClass))
 		}
 		switch {
 		case class == "":

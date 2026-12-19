@@ -42,7 +42,6 @@ type assetRow struct {
 	Surface             *db.Hundredths `gorm:"column:surface_m2"`
 	MainRooms           *int           `gorm:"column:main_rooms"`
 	Furnished           bool           `gorm:"column:furnished"`
-	DPEClass            *string        `gorm:"column:dpe_class"`
 	ControlledZone      bool           `gorm:"column:controlled_zone"`
 	TenseZone           bool           `gorm:"column:tense_zone"`
 	RentControlZone     string         `gorm:"column:rent_control_zone"`
@@ -231,7 +230,7 @@ func (Repository) UpdateAsset(ctx context.Context, a assetRow, version int, shar
 		return err
 	}
 	res := t.Model(&assetRow{}).Where("id = ? AND version = ?", a.ID, version).Updates(map[string]any{
-		"address": a.Address, "lot": a.Lot, "surface_m2": a.Surface, "main_rooms": a.MainRooms, "furnished": a.Furnished, "dpe_class": a.DPEClass,
+		"address": a.Address, "lot": a.Lot, "surface_m2": a.Surface, "main_rooms": a.MainRooms, "furnished": a.Furnished,
 		"controlled_zone": a.ControlledZone, "tense_zone": a.TenseZone, "rent_control_zone": a.RentControlZone, "rent_control_category": a.RentControlCategory,
 		"collective_building": a.CollectiveBuilding, "acquired_on": a.AcquiredOn, "acquisition_cents": a.AcquisitionCents, "parent_asset_id": a.ParentAssetID,
 		"version": version + 1, "updated_at": a.UpdatedAt, "updated_by": a.UpdatedBy,
