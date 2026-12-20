@@ -2,4 +2,4 @@
 #   <tag> <sha256 of tenure-web-<tag>.tar.gz>
 # or "none" (Q-96). scripts/fetch-web.sh replaces the placeholder in dist/
 # with this release, checksum verified, before a release build.
-v0.40.12 6809ba762a8b601514b3a7ba68a6affa10e2f517bc11256443a9372cd71f10c6
+v0.40.13 11a7112c3a9e9b829dc151f6cfa2d8dd8b2744eac57e4d20685438c7de058ce1
