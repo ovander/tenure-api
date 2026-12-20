@@ -195,3 +195,17 @@ func TestContractAssetsDPEClass(t *testing.T) {
 		t.Errorf("DPE classes %q and %q, want C for the flat and none for the box", got[0].DPEClass, got[1].DPEClass)
 	}
 }
+
+// TestContractDueDayOrdinal: the first of the month reads « le 1er », any other
+// day its number (#395).
+func TestContractDueDayOrdinal(t *testing.T) {
+	d := document.ContractData{Number: "CT-X-2026-0001", IssuedOn: period.NewDate(2026, 2, 1), Kind: "unfurnished",
+		Owner: document.Party{Name: "Propriétaire A", Address: "1 rue de Lyon"}, Tenants: []document.ContractTenant{{Name: "Jeanne Dupont"}},
+		StartOn: period.NewDate(2026, 3, 1), TermMonths: 36, RentCents: 85000, DueDay: 1}
+	for day, want := range map[int]string{1: "au plus tard le 1er de chaque mois", 5: "au plus tard le 5 de chaque mois"} {
+		d.DueDay = day
+		if html := render(t, document.ClassContract, ContractTemplate, d); !strings.Contains(html, want) {
+			t.Errorf("due day %d: want %q", day, want)
+		}
+	}
+}

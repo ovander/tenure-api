@@ -28,7 +28,7 @@ import (
 
 // Template versions of the lease documents (templates/<class>/v1).
 const (
-	ContractTemplate       = "v3"
+	ContractTemplate       = "v4"
 	AmendmentTemplate      = "v1"
 	DepositReceiptTemplate = "v1"
 	SuretyTemplate         = "v2"
