@@ -1,0 +1,25 @@
+# The archive (RustFS) of a test install, served over HTTPS on its own host
+# name so that tenure's signed links open in a browser without an SSH tunnel
+# (deploy/runbooks/test-install.md, step 8). Imported from the host's
+# Caddyfile; ARCHIVE_DOMAIN is replaced at install. Only the bucket's paths
+# reach RustFS: an object still needs a signed link or the keys.
+ARCHIVE_DOMAIN {
+	tls {
+		protocols tls1.2 tls1.3
+	}
+
+	header {
+		?Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		?X-Content-Type-Options "nosniff"
+		?Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	# A signed link is checked against the host it was signed for: Caddy
+	# passes the request's Host to RustFS unchanged.
+	@bucket path /tenure-test /tenure-test/*
+	handle @bucket {
+		reverse_proxy 127.0.0.1:9000
+	}
+	respond 404
+}
