@@ -271,6 +271,50 @@ Check that the instance answers without a session:
    own machine. Run `ssh -p <ssh port> -L 9000:127.0.0.1:9000 <host>` from your machine, then
    click « Voir » again (a link lasts 10 minutes). Both tunnels fit in one command:
    `ssh -p <ssh port> -L 8025:127.0.0.1:8025 -L 9000:127.0.0.1:9000 <host>`.
+   Step 8 removes the need for the second tunnel.
+
+## 8. Documents without a tunnel (optional)
+
+tenure signs each link for the archive's endpoint, so with RustFS on the loopback a link opens
+only through a tunnel. To open documents and photos straight from the browser, serve RustFS over
+HTTPS on its own host name through the host's Caddy, and give that name to tenure. tenure then
+signs its links for it and adds it to the web app's CSP as an image source; nothing else changes.
+
+What this exposes: the archive's S3 API answers on the Internet, but only on the bucket's paths,
+and every request needs the keys or a signed link, which lasts 10 minutes and opens one object,
+as a link to the production bucket does. The objects keep their lock.
+
+Choose the name and create its DNS record (an A record pointing at the host, like `$DOMAIN`):
+
+```bash
+ARCHIVE_DOMAIN=archive-tenure.example.fr   # the archive's host name
+```
+
+Add its site to Caddy, then check that only the bucket answers (404 outside it, 403 without a
+signature):
+
+```bash
+sed "s/ARCHIVE_DOMAIN/$ARCHIVE_DOMAIN/" /opt/tenure/deploy/test/archive.caddy > /etc/caddy/tenure-archive.caddy
+grep -q 'import /etc/caddy/tenure-archive.caddy' /etc/caddy/Caddyfile || echo 'import /etc/caddy/tenure-archive.caddy' >> /etc/caddy/Caddyfile
+caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy
+curl -s -o /dev/null -w '%{http_code}\n' https://$ARCHIVE_DOMAIN/              # 404
+curl -s -o /dev/null -w '%{http_code}\n' https://$ARCHIVE_DOMAIN/tenure-test/x  # 403
+```
+
+Point tenure at it. The endpoint is now reached over TLS, so `TENURE_S3_INSECURE` goes:
+
+```bash
+sed -i -e "s/^TENURE_S3_ENDPOINT=.*/TENURE_S3_ENDPOINT=$ARCHIVE_DOMAIN/" -e '/^TENURE_S3_INSECURE=/d' /etc/tenure/tenure.env
+systemctl restart tenure
+curl -fsS http://127.0.0.1:8080/readyz; echo
+curl -s -D - -o /dev/null https://$DOMAIN/ | grep -i content-security-policy | grep -o "img-src[^;]*"
+```
+
+`/readyz` is ready (tenure reached the bucket through Caddy and found its object lock), and the
+`img-src` line names `https://$ARCHIVE_DOMAIN`. Open a document's « Voir » without a tunnel: the
+PDF opens. To go back, restore `TENURE_S3_ENDPOINT=127.0.0.1:9000` and
+`TENURE_S3_INSECURE=true`, restart tenure, and remove the import line and
+`/etc/caddy/tenure-archive.caddy`.
 
 ## Reset the test data
 
@@ -318,8 +362,8 @@ The `listening` line shows the schema again. The first login creates a new profi
 systemctl disable --now tenure tenure-sidecars
 (cd /opt/tenure/deploy/test && docker compose down -v)
 pg_dropcluster 17 main --stop
-rm -rf /opt/tenure /etc/tenure /etc/caddy/tenure.caddy /etc/systemd/system/tenure*
-sed -i '\#import /etc/caddy/tenure.caddy#d' /etc/caddy/Caddyfile && systemctl reload caddy
+rm -rf /opt/tenure /etc/tenure /etc/caddy/tenure.caddy /etc/caddy/tenure-archive.caddy /etc/systemd/system/tenure*
+sed -i -e '\#import /etc/caddy/tenure.caddy#d' -e '\#import /etc/caddy/tenure-archive.caddy#d' /etc/caddy/Caddyfile && systemctl reload caddy
 systemctl daemon-reload && userdel tenure
 ```
 
