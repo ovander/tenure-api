@@ -284,9 +284,20 @@ func TestCheckDiagnostics(t *testing.T) {
 	// reads an address and a diagnostic, never an id (Q-105).
 	missing, _ := CheckDiagnostics([]portfolio.AssetView{flatAsset, boxAsset}, complete()[1:], on, ps)
 	dpe := invariant.Subject{AssetID: flatAsset.ID.String(), Diagnostic: "dpe"}
-	if len(missing) != 2 || missing[0].Type != TypeDiagnosticMissing || missing[0].Subject != dpe ||
-		missing[1].Type != TypeDPEClassMissing || missing[1].Subject != dpe {
+	// A missing DPE is one blocker: the class comes only from it (#389).
+	if len(missing) != 1 || missing[0].Type != TypeDiagnosticMissing || missing[0].Subject != dpe {
 		t.Errorf("missing DPE subjects: %+v", missing)
+	}
+	// A DPE without a class still blocks on the class.
+	noClass := complete()
+	for i := range noClass {
+		if noClass[i].Kind == portfolio.DiagnosticDPE {
+			noClass[i].Result = ""
+		}
+	}
+	unknown, _ := CheckDiagnostics([]portfolio.AssetView{flatAsset, boxAsset}, noClass, on, ps)
+	if len(unknown) != 1 || unknown[0].Type != TypeDPEClassMissing || unknown[0].Subject != dpe {
+		t.Errorf("DPE without class: %+v", unknown)
 	}
 	late := fresh(flatID, "electricity")
 	late.ValidUntil = ptr(on.AddDays(-1))

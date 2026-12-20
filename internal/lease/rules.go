@@ -3,6 +3,7 @@ package lease
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -310,10 +311,13 @@ func CheckDiagnostics(assets []portfolio.AssetView, diags []portfolio.Diagnostic
 			continue
 		}
 		class := ""
-		if d, ok := byKind[portfolio.DiagnosticDPE]; ok && d.NotRequiredReason == "" {
+		d, hasDPE := byKind[portfolio.DiagnosticDPE]
+		if hasDPE && d.NotRequiredReason == "" {
 			class = d.Result
 		}
 		switch {
+		case !hasDPE && slices.Contains(rule.Required[Family(a)], string(portfolio.DiagnosticDPE)):
+			// Already reported as a missing diagnostic: the class comes only from it (#389).
 		case class == "":
 			out = append(out, invariant.New(TypeDPEClassMissing, a.ID.String()).
 				About(invariant.Subject{AssetID: a.ID.String(), Diagnostic: string(portfolio.DiagnosticDPE)}))
