@@ -605,6 +605,9 @@ re-records it or declares it not required.
 - The surety act reproduces art. 22-1 and leaves room for the guarantor's own handwritten mention
   (C. civ. art. 2297).
 - Signature stays wet or external (OD-08).
+- contract/v4 (#395) only writes the first due day « le 1er ». Its article numbers still skip VI
+  and IX (I–V, VII, VIII, X), unlike the décret model's own numbering: for the legal review.
+  The shared page footer reads « N° … — empreinte des données … — page n / N » on one line.
 
 **Q-75 Routes and numbers beyond RENT-BE-001 §3 — Open (slice 5).** Added for the owner view and
 the guarantees:

@@ -50,6 +50,10 @@ func TestRenderEveryTemplate(t *testing.T) {
 		if !strings.Contains(string(html), "Propriétaire A") || !strings.Contains(string(footer), "N° N-1") {
 			t.Errorf("%s: missing content", class)
 		}
+		// The number and the page read apart, whatever the engine does with the layout (#395).
+		if !strings.Contains(string(footer), "abcd — page ") {
+			t.Errorf("%s: footer runs the fingerprint into the page number: %s", class, footer)
+		}
 		if strings.Contains(string(html), "<b>Dupont</b>") {
 			t.Errorf("%s: tenant name not escaped", class)
 		}
