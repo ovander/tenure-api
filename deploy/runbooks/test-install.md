@@ -272,6 +272,46 @@ Check that the instance answers without a session:
    click « Voir » again (a link lasts 10 minutes). Both tunnels fit in one command:
    `ssh -p <ssh port> -L 8025:127.0.0.1:8025 -L 9000:127.0.0.1:9000 <host>`.
 
+## Reset the test data
+
+To start again from an empty instance while keeping the install (configuration, roles and their
+passwords, Caddy, the sidecars, the Socrate client), reset the database **and** the archive, in
+the same go. The archive keeps every chain's daily audit head under object lock; the weekly
+`audit.verify` checks them against the database. A head left from the old database fails the
+check (`stored head … does not match the chain`), and a head row whose object is gone fails it
+too, so resetting only one of them makes the next run partial or failed.
+
+```bash
+systemctl stop tenure
+runuser -u postgres -- psql -p 5433 -c 'DROP DATABASE tenure WITH (FORCE)' -c 'CREATE DATABASE tenure'
+runuser -u postgres -- psql -p 5433 -d tenure -v ON_ERROR_STOP=1 \
+  -c 'GRANT CONNECT ON DATABASE tenure TO tenure_migrate, tenure_api, tenure_jobs' \
+  -c 'GRANT CREATE ON DATABASE tenure TO tenure_migrate' \
+  -c 'ALTER SCHEMA public OWNER TO tenure_migrate' -c 'REVOKE CREATE ON SCHEMA public FROM PUBLIC'
+```
+
+The roles live in the cluster and survive the drop; the grants above are those `roles.sql` gives
+the database. Then the archive: object lock forbids deleting a document, so the volume itself is
+removed. Its name is the compose project's, `tenure-test`, followed by `_archive-data`; check it
+before removing it:
+
+```bash
+cd /opt/tenure/deploy/test
+docker volume ls --format '{{.Name}}' | grep archive    # tenure-test_archive-data
+docker compose rm -sf archive && docker volume rm tenure-test_archive-data
+docker compose up -d archive && sleep 5 && docker compose --profile init run --rm archive-init
+docker compose restart mailpit
+```
+
+Check the object lock as in step 4, then apply the migrations and start tenure with the release
+already unpacked:
+
+```bash
+cd /root/tenure-$VERSION && /opt/tenure/deploy/deploy.sh "$VERSION" .
+```
+
+The `listening` line shows the schema again. The first login creates a new profile (step 7).
+
 ## Remove the test install
 
 ```bash
