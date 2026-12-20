@@ -586,7 +586,8 @@ which Tenure records. Provisional, in `legal_params` `diagnostics`:
   2025, loi Climat et résilience) blocks. The class once entered on the asset
   (`assets.dpe_class`) is no longer read: an asset's `dpe_class` in the API is its DPE's class,
   and a class sent with the asset is ignored (owner decision 2026-12-19, #381; it used to be the
-  worse of the two, which the asset list and sheet did not show).
+  worse of the two, which the asset list and sheet did not show). A missing DPE is one blocker,
+  `diagnostic-missing`; `dpe-class-missing` is for a DPE recorded without a class (#389).
 
 The lead diagnostic's unlimited validity when no lead is found is not modelled: the owner
 re-records it or declares it not required.
