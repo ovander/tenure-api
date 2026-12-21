@@ -399,7 +399,7 @@
         ]
       },
       "source": "RENT-SPEC-014 : journal du bailleur en partie double ; comptes du plan comptable général (règlement ANC n° 2014-03), choix de gestion à valider par l’expert-comptable",
-      "source_url": "https://www.anc.gouv.fr/normes-francaises/plan-comptable-general"
+      "source_url": ""
     },
     {
       "key": "dashboard.aging",
@@ -424,7 +424,7 @@
         }
       },
       "source": "RENT-SPEC-015 : les travaux d’amélioration sont immobilisés, non déduits ; compte du plan comptable général (règlement ANC n° 2014-03), choix de gestion à valider par l’expert-comptable",
-      "source_url": "https://www.anc.gouv.fr/normes-francaises/plan-comptable-general"
+      "source_url": ""
     },
     {
       "key": "maintenance.recurring",
@@ -442,7 +442,7 @@
         }
       },
       "source": "Chaudière : entretien annuel à la charge de l’occupant (décret n° 2009-649 du 9 juin 2009, arrêté du 15 septembre 2009 ; décret n° 87-712, menues réparations). Ramonage : règlement sanitaire départemental type, art. 31 — une ou deux fois par an selon le combustible et le département ; la lecture prudente retient deux fois par an (Q-131)",
-      "source_url": "https://www.legifrance.gouv.fr/loda/id/JORFTEXT000020722484"
+      "source_url": ""
     },
     {
       "key": "tax.improvement_deductible",
@@ -454,7 +454,7 @@
         ]
       },
       "source": "CGI art. 31, I-1° b : les dépenses d’amélioration afférentes aux locaux d’habitation sont déductibles (ligne 224 de la 2044), à l’exclusion des travaux de construction, de reconstruction ou d’agrandissement ; pour les autres locaux, l’amélioration n’est en principe pas déductible (Q-130)",
-      "source_url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000041464101"
+      "source_url": "https://www.legifrance.gouv.fr/codes/texte_lc/LEGITEXT000006069577/"
     },
     {
       "key": "ledger.capitalised_construction",
@@ -466,7 +466,7 @@
         }
       },
       "source": "RENT-SPEC-015 : travaux de construction, de reconstruction ou d’agrandissement, jamais déduits ; compte du plan comptable général (règlement ANC n° 2014-03), classement de gestion à valider par l’expert-comptable (Q-130)",
-      "source_url": "https://www.anc.gouv.fr/normes-francaises/plan-comptable-general"
+      "source_url": ""
     },
     {
       "key": "maintenance.chimney",
@@ -481,7 +481,7 @@
         }
       },
       "source": "Ramonage : au moins une fois tous les 12 mois par l’occupant (décret n° 2023-641 du 20 juillet 2023, en vigueur le 1er octobre 2023) ; le règlement sanitaire départemental peut en exiger davantage selon le combustible. Lecture retenue : 12 mois pour le gaz et par défaut, 6 mois pour le bois, les granulés et le fioul (Q-131)",
-      "source_url": "https://www.legifrance.gouv.fr/jorf/id/JORFTEXT000047867011"
+      "source_url": ""
     },
     {
       "key": "bic.components",
@@ -521,7 +521,7 @@
         ]
       },
       "source": "RENT-SPEC-019, Q-132 : valeur par défaut retenue en attendant la validation de l’expert-comptable (BIC, location meublée au réel ; CGI art. 39 et 39 C, PCG art. 214-9 sur l’approche par composants) ; grille de composants : quote-part et durée, terrain non amorti",
-      "source_url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000044986768"
+      "source_url": "https://www.legifrance.gouv.fr/codes/texte_lc/LEGITEXT000006069577/"
     },
     {
       "key": "bic.furniture",
@@ -530,7 +530,7 @@
         "months": 84
       },
       "source": "RENT-SPEC-019, Q-132 : valeur par défaut retenue en attendant la validation de l’expert-comptable (BIC, location meublée au réel ; CGI art. 39 et 39 C, PCG art. 214-9 sur l’approche par composants) ; durée d’amortissement du mobilier",
-      "source_url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000044986768"
+      "source_url": "https://www.legifrance.gouv.fr/codes/texte_lc/LEGITEXT000006069577/"
     },
     {
       "key": "bic.small_equipment",
@@ -539,7 +539,7 @@
         "threshold_cents": 50000
       },
       "source": "Tolérance administrative : petit matériel et mobilier de faible valeur passés en charge sous 500 € HT par élément (BOI-BIC-CHG-20-30-10) ; Q-132",
-      "source_url": "https://bofip.impots.gouv.fr/bofip/2101-PGP.html"
+      "source_url": ""
     },
     {
       "key": "bic.acquisition_costs",
@@ -548,7 +548,7 @@
         "capitalise": true
       },
       "source": "RENT-SPEC-019, Q-132 : valeur par défaut retenue en attendant la validation de l’expert-comptable (BIC, location meublée au réel ; CGI art. 39 et 39 C, PCG art. 214-9 sur l’approche par composants) ; frais d’acquisition immobilisés par défaut (option de déduction immédiate, CGI art. 38 quinquies)",
-      "source_url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000006303638"
+      "source_url": "https://www.legifrance.gouv.fr/codes/texte_lc/LEGITEXT000006069577/"
     },
     {
       "key": "bic.micro",
@@ -559,7 +559,7 @@
         "threshold_cents": 7770000
       },
       "source": "Micro-BIC de la location meublée de longue durée : abattement de 50 %, minimum 305 €, recettes jusqu’à 77 700 € (CGI art. 50-0) ; Q-132",
-      "source_url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000050840931"
+      "source_url": "https://www.legifrance.gouv.fr/codes/texte_lc/LEGITEXT000006069577/"
     },
     {
       "key": "bic.deficit_years",
@@ -568,7 +568,7 @@
         "years": 10
       },
       "source": "Déficits de la location meublée non professionnelle : imputables sur les revenus de même nature des dix années suivantes (CGI art. 156, I-1° ter) ; Q-132",
-      "source_url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000048825835"
+      "source_url": "https://www.legifrance.gouv.fr/codes/texte_lc/LEGITEXT000006069577/"
     },
     {
       "key": "candidate.documents",
@@ -635,14 +635,14 @@
         }
       },
       "source": "RENT-SPEC-023, Q-145 (à vérifier sur Légifrance avant la porte de la phase 2) : décret 2015-1437 du 5 novembre 2015 et loi 89-462 art. 22-2 (pièces qu’un bailleur peut demander au candidat et à sa caution : une pièce d’identité, une de domicile, des pièces d’activité professionnelle et de ressources ; toute autre est interdite)",
-      "source_url": "https://www.legifrance.gouv.fr/jorf/id/JORFTEXT000031444228"
+      "source_url": "https://www.legifrance.gouv.fr/loda/id/JORFTEXT000000509310/"
     },
     {
       "key": "candidate.retention_months",
       "effective_from": "2024-01-01",
       "value": 3,
       "source": "RENT-SPEC-023, Q-145 (à vérifier) : CNIL, référentiel relatif aux traitements de données personnelles mis en œuvre dans le cadre de la gestion locative (2021), durée de conservation des pièces d’un candidat non retenu ; appliquée aussi au candidat retenu après la prise d’effet du bail",
-      "source_url": "https://www.cnil.fr/fr/la-gestion-locative"
+      "source_url": ""
     },
     {
       "key": "rent_control.previous_rent",
