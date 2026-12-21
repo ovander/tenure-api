@@ -90,9 +90,10 @@ func seedBlocks(t *testing.T) []seedBlock {
 	return out
 }
 
-// sourceUpdate is a migration line that rewrites a seeded source text, such as
-// the French translation of 000052 (#409).
-var sourceUpdate = regexp.MustCompile(`^UPDATE legal_params SET source = ('(?:[^']|'')*') WHERE source = ('(?:[^']|'')*');$`)
+// sourceUpdate is a migration line that rewrites a seeded source text or link,
+// such as the French translation of 000052 (#409) or the links of 000053
+// (#411).
+var sourceUpdate = regexp.MustCompile(`^UPDATE legal_params SET (source|source_url) = ('(?:[^']|'')*') WHERE (source|source_url) = ('(?:[^']|'')*');$`)
 
 // seededInserts replays the migrations in order: each one's seed block adds
 // its INSERT lines, then its up section's source updates rewrite the lines
@@ -120,10 +121,14 @@ func seededInserts(t *testing.T) map[string]int {
 		}
 		for _, l := range strings.Split(up, "\n") {
 			m := sourceUpdate.FindStringSubmatch(l)
-			if m == nil {
+			if m == nil || m[1] != m[3] {
 				continue
 			}
-			from, to := ", "+m[2]+", ", ", "+m[1]+", "
+			// The source is followed by the link, the link ends the INSERT.
+			from, to := ", "+m[4]+", ", ", "+m[2]+", "
+			if m[1] == "source_url" {
+				from, to = ", "+m[4]+");", ", "+m[2]+");"
+			}
 			for line, n := range seeded {
 				if strings.Contains(line, from) {
 					delete(seeded, line)
@@ -277,6 +282,42 @@ func TestFixtureSourcesInFrench(t *testing.T) {
 		for _, e := range set.Entries() {
 			if w := englishWord(e.Source); w != "" {
 				t.Errorf("%s %s %s: English word %q in source %q", filepath.Base(f), e.Key, e.EffectiveFrom, w, e.Source)
+			}
+		}
+	}
+}
+
+// verifiedSourceURLs are the only links a legal parameter may carry: each one
+// was opened in the acceptance of 2026-12-21 and showed the text it names
+// (ANO-06 to ANO-08, #411). A source without a verified link keeps its precise
+// reference in its text and has no link. A new link is added here once it has
+// been opened and checked.
+var verifiedSourceURLs = map[string]bool{
+	"https://www.legifrance.gouv.fr/codes/texte_lc/LEGITEXT000006069577/":         true, // code général des impôts
+	"https://www.legifrance.gouv.fr/loda/id/JORFTEXT000000509310/":                true, // loi 89-462
+	"https://www.legifrance.gouv.fr/jorf/id/JORFTEXT000046186723":                 true, // loi 2022-1158
+	"https://www.legifrance.gouv.fr/jorf/id/JORFTEXT000043956924":                 true, // loi 2021-1104
+	"https://www.impots.gouv.fr/formulaire/2044/declaration-des-revenus-fonciers": true, // notice 2044
+	"https://bofip.impots.gouv.fr/node/382831":                                    true, // BOFiP, actualisation des seuils
+	// Reached in the acceptance; the content of the PDF was not read.
+	"https://www.impots.gouv.fr/sites/default/files/formulaires/2044/2026/2044_5483.pdf": true,
+}
+
+// TestFixtureSourceURLsVerified checks that every legal parameter link is one
+// that opened the text it names (#411).
+func TestFixtureSourceURLsVerified(t *testing.T) {
+	for _, f := range fixtureFiles(t) {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		set, err := params.Load(bytes.NewReader(raw))
+		if err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		for _, e := range set.Entries() {
+			if e.SourceURL != "" && !verifiedSourceURLs[e.SourceURL] {
+				t.Errorf("%s %s %s: link not verified: %s", filepath.Base(f), e.Key, e.EffectiveFrom, e.SourceURL)
 			}
 		}
 	}
