@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/ovander/tenure-api/internal/params"
 )
@@ -81,6 +83,51 @@ func seedBlocks(t *testing.T) []seedBlock {
 	return out
 }
 
+// sourceUpdate is a migration line that rewrites a seeded source text, such as
+// the French translation of 000052 (#409).
+var sourceUpdate = regexp.MustCompile(`^UPDATE legal_params SET source = ('(?:[^']|'')*') WHERE source = ('(?:[^']|'')*');$`)
+
+// seededInserts replays the migrations in order: each one's seed block adds
+// its INSERT lines, then its up section's source updates rewrite the lines
+// seeded so far, as they rewrite the rows in the database.
+func seededInserts(t *testing.T) map[string]int {
+	t.Helper()
+	entries, err := FS.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seeded := map[string]int{}
+	for _, e := range entries { // ReadDir returns the names in order
+		raw, _ := FS.ReadFile(e.Name())
+		s := string(raw)
+		if i, j := strings.Index(s, seedBegin), strings.Index(s, seedEnd); i >= 0 && j > i {
+			for _, l := range strings.Split(s[i+len(seedBegin):j], "\n") {
+				if strings.HasPrefix(l, "INSERT INTO legal_params") {
+					seeded[l]++
+				}
+			}
+		}
+		up := s
+		if k := strings.Index(up, "-- +goose Down"); k >= 0 {
+			up = up[:k]
+		}
+		for _, l := range strings.Split(up, "\n") {
+			m := sourceUpdate.FindStringSubmatch(l)
+			if m == nil {
+				continue
+			}
+			from, to := ", "+m[2]+", ", ", "+m[1]+", "
+			for line, n := range seeded {
+				if strings.Contains(line, from) {
+					delete(seeded, line)
+					seeded[strings.Replace(line, from, to, 1)] += n
+				}
+			}
+		}
+	}
+	return seeded
+}
+
 // TestSeedMatchesFixtures checks that the seed blocks of every migration,
 // together, insert exactly the fixture entries, each once. With -update, the
 // missing entries are appended to the latest migration's block; an entry that
@@ -92,14 +139,7 @@ func TestSeedMatchesFixtures(t *testing.T) {
 	if len(blocks) == 0 {
 		t.Fatal("no seed block found")
 	}
-	seeded := map[string]int{}
-	for _, b := range blocks {
-		for _, l := range strings.Split(b.text[b.begin:b.end], "\n") {
-			if strings.HasPrefix(l, "INSERT INTO legal_params") {
-				seeded[l]++
-			}
-		}
-	}
+	seeded := seededInserts(t)
 	wanted := map[string]bool{}
 	var missing []string
 	for _, w := range want {
@@ -172,6 +212,34 @@ func TestDownDeletesOnlyItsSeed(t *testing.T) {
 		for _, stmt := range strings.Split(down, ";") {
 			if strings.Contains(stmt, "DELETE FROM legal_params") && !strings.Contains(stmt, "effective_from") {
 				t.Errorf("%s: %s: scope the deletion by effective_from", name, strings.TrimSpace(stmt))
+			}
+		}
+	}
+}
+
+// TestFixtureSourcesInFrench checks that no legal parameter source, shown to
+// the owner on the parameters page, is written in English (#409): every
+// user-facing text is in French.
+func TestFixtureSourcesInFrench(t *testing.T) {
+	english := map[string]bool{"and": true, "the": true, "only": true, "not": true, "per": true, "when": true,
+		"each": true, "come": true, "added": true, "applied": true, "renewed": true, "rule": true, "statutory": true,
+		"income": true, "year": true, "yet": true}
+	files, _ := filepath.Glob(filepath.Join("..", "testdata", "params", "*.json"))
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		set, err := params.Load(bytes.NewReader(raw))
+		if err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		for _, e := range set.Entries() {
+			for _, w := range strings.FieldsFunc(strings.ToLower(e.Source), func(r rune) bool { return !unicode.IsLetter(r) }) {
+				if english[w] {
+					t.Errorf("%s %s %s: English word %q in source %q", filepath.Base(f), e.Key, e.EffectiveFrom, w, e.Source)
+					break
+				}
 			}
 		}
 	}
