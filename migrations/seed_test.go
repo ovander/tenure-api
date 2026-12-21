@@ -336,11 +336,69 @@ func TestFixtureSourceURLsVerified(t *testing.T) {
 // scopedLinkUpdate is a link update scoped to one seeded row.
 var scopedLinkUpdate = regexp.MustCompile(`^UPDATE legal_params SET source_url = ('(?:[^']|'')*') WHERE key = ('(?:[^']|'')*') AND effective_from = ('[0-9-]+') AND source_url = ('(?:[^']|'')*') AND created_by = 'migration';$`)
 
-// TestSourceURLUpdatesScoped checks that a migration rewriting legal parameter
-// links touches only the rows it seeded, in both directions: each update names
-// the key, the date and created_by = 'migration', so a row an administrator
-// added (PUT /params) is never changed, and a down migration restores exactly
-// the rows its up migration changed (Graphify, #412).
+// paramsUpdate is any UPDATE of legal_params, in any case or spacing, even
+// split over lines: Postgres runs them all, so the replay must know them all.
+var paramsUpdate = regexp.MustCompile(`(?i)\bupdate\s+legal_params\b`)
+
+// unrecognizedParamsUpdates returns the UPDATEs of legal_params in a migration
+// that seededInserts cannot replay: anything but a link update scoped to one
+// seeded row (scopedLinkUpdate) or a source text rewrite (sourceUpdate on the
+// source column alone), written on one line in the canonical form.
+func unrecognizedParamsUpdates(sql string) []string {
+	var bad []string
+	lines := strings.Split(sql, "\n")
+	onOneLine := 0
+	for _, l := range lines {
+		onOneLine += len(paramsUpdate.FindAllString(l, -1))
+	}
+	if len(paramsUpdate.FindAllString(sql, -1)) > onOneLine {
+		bad = append(bad, "UPDATE legal_params split over lines")
+	}
+	for _, l := range lines {
+		if !paramsUpdate.MatchString(l) {
+			continue
+		}
+		if scopedLinkUpdate.MatchString(l) {
+			continue
+		}
+		if m := sourceUpdate.FindStringSubmatch(l); m != nil && m[1] == "source" && m[3] == "source" {
+			continue
+		}
+		bad = append(bad, l)
+	}
+	return bad
+}
+
+func TestUnrecognizedParamsUpdates(t *testing.T) {
+	for _, tc := range []struct {
+		sql string
+		bad int
+	}{
+		{"UPDATE legal_params SET source = 'a' WHERE source = 'b';", 0},
+		{"UPDATE legal_params SET source_url = 'a' WHERE key = 'k' AND effective_from = '2025-01-01' AND source_url = 'b' AND created_by = 'migration';", 0},
+		{"UPDATE legal_params SET source = 'a' WHERE source_url = 'b';", 1},
+		{"UPDATE legal_params SET source_url = 'a' WHERE source = 'b';", 1},
+		{"UPDATE legal_params SET source_url = 'a' WHERE source_url = 'b';", 1},
+		{"update legal_params set source = 'a' where source = 'b';", 1},
+		{"  UPDATE legal_params SET source = 'a' WHERE source = 'b';", 1},
+		{"UPDATE  legal_params SET source = 'a' WHERE source = 'b';", 1},
+		{"UPDATE\nlegal_params SET source = 'a' WHERE source = 'b';", 1},
+		{"UPDATE legal_params SET value = 1 WHERE key = 'k';", 1},
+		{"SELECT 1 FROM legal_params;", 0},
+	} {
+		if got := unrecognizedParamsUpdates(tc.sql); len(got) != tc.bad {
+			t.Errorf("%q: %d unrecognized, want %d: %q", tc.sql, len(got), tc.bad, got)
+		}
+	}
+}
+
+// TestSourceURLUpdatesScoped checks that every UPDATE of legal_params in a
+// migration is one seededInserts replays, so the seed replay never drifts from
+// the database (Graphify, #412): a link update touches only the rows it
+// seeded, in both directions, by key, date and created_by = 'migration', so a
+// row an administrator added (PUT /params) is never changed and a down
+// migration restores exactly the rows its up migration changed; a mixed-column,
+// non-canonical or multi-line update fails here instead of being skipped.
 func TestSourceURLUpdatesScoped(t *testing.T) {
 	entries, err := FS.ReadDir(".")
 	if err != nil {
@@ -348,10 +406,8 @@ func TestSourceURLUpdatesScoped(t *testing.T) {
 	}
 	for _, e := range entries {
 		raw, _ := FS.ReadFile(e.Name())
-		for _, l := range strings.Split(string(raw), "\n") {
-			if strings.HasPrefix(l, "UPDATE legal_params SET source_url") && !scopedLinkUpdate.MatchString(l) {
-				t.Errorf("%s: link update not scoped to a seeded row: %s", e.Name(), l)
-			}
+		for _, l := range unrecognizedParamsUpdates(string(raw)) {
+			t.Errorf("%s: legal_params update the seed replay does not recognise: %s", e.Name(), l)
 		}
 	}
 }
