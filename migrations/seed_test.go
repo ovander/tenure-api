@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/ovander/tenure-api/internal/params"
 )
@@ -23,17 +25,24 @@ const (
 
 func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 
-// fixtureInserts renders one INSERT per fixture entry, in a stable order, so
-// the migrations seed exactly what the calculation tests use.
-func fixtureInserts(t *testing.T) []string {
+// fixtureFiles returns the legal parameter fixtures in order, and fails the
+// test when there is none rather than letting it check nothing.
+func fixtureFiles(t *testing.T) []string {
 	t.Helper()
 	files, err := filepath.Glob(filepath.Join("..", "testdata", "params", "*.json"))
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no fixtures: %v", err)
 	}
 	sort.Strings(files)
+	return files
+}
+
+// fixtureInserts renders one INSERT per fixture entry, in a stable order, so
+// the migrations seed exactly what the calculation tests use.
+func fixtureInserts(t *testing.T) []string {
+	t.Helper()
 	var out []string
-	for _, f := range files {
+	for _, f := range fixtureFiles(t) {
 		raw, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
@@ -81,6 +90,51 @@ func seedBlocks(t *testing.T) []seedBlock {
 	return out
 }
 
+// sourceUpdate is a migration line that rewrites a seeded source text, such as
+// the French translation of 000052 (#409).
+var sourceUpdate = regexp.MustCompile(`^UPDATE legal_params SET source = ('(?:[^']|'')*') WHERE source = ('(?:[^']|'')*');$`)
+
+// seededInserts replays the migrations in order: each one's seed block adds
+// its INSERT lines, then its up section's source updates rewrite the lines
+// seeded so far, as they rewrite the rows in the database.
+func seededInserts(t *testing.T) map[string]int {
+	t.Helper()
+	entries, err := FS.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seeded := map[string]int{}
+	for _, e := range entries { // ReadDir returns the names in order
+		raw, _ := FS.ReadFile(e.Name())
+		s := string(raw)
+		if i, j := strings.Index(s, seedBegin), strings.Index(s, seedEnd); i >= 0 && j > i {
+			for _, l := range strings.Split(s[i+len(seedBegin):j], "\n") {
+				if strings.HasPrefix(l, "INSERT INTO legal_params") {
+					seeded[l]++
+				}
+			}
+		}
+		up := s
+		if k := strings.Index(up, "-- +goose Down"); k >= 0 {
+			up = up[:k]
+		}
+		for _, l := range strings.Split(up, "\n") {
+			m := sourceUpdate.FindStringSubmatch(l)
+			if m == nil {
+				continue
+			}
+			from, to := ", "+m[2]+", ", ", "+m[1]+", "
+			for line, n := range seeded {
+				if strings.Contains(line, from) {
+					delete(seeded, line)
+					seeded[strings.Replace(line, from, to, 1)] += n
+				}
+			}
+		}
+	}
+	return seeded
+}
+
 // TestSeedMatchesFixtures checks that the seed blocks of every migration,
 // together, insert exactly the fixture entries, each once. With -update, the
 // missing entries are appended to the latest migration's block; an entry that
@@ -92,14 +146,7 @@ func TestSeedMatchesFixtures(t *testing.T) {
 	if len(blocks) == 0 {
 		t.Fatal("no seed block found")
 	}
-	seeded := map[string]int{}
-	for _, b := range blocks {
-		for _, l := range strings.Split(b.text[b.begin:b.end], "\n") {
-			if strings.HasPrefix(l, "INSERT INTO legal_params") {
-				seeded[l]++
-			}
-		}
-	}
+	seeded := seededInserts(t)
 	wanted := map[string]bool{}
 	var missing []string
 	for _, w := range want {
@@ -172,6 +219,64 @@ func TestDownDeletesOnlyItsSeed(t *testing.T) {
 		for _, stmt := range strings.Split(down, ";") {
 			if strings.Contains(stmt, "DELETE FROM legal_params") && !strings.Contains(stmt, "effective_from") {
 				t.Errorf("%s: %s: scope the deletion by effective_from", name, strings.TrimSpace(stmt))
+			}
+		}
+	}
+}
+
+// englishWords are common English words that a French source text never
+// contains: function words first, then the words of the English sources
+// translated in #409. A heuristic, not a language detector: it catches an
+// English sentence, not a single English term among French ones.
+var englishWords = map[string]bool{
+	"a":   false, // also French (« il a »)
+	"the": true, "and": true, "of": true, "for": true, "with": true, "to": true, "from": true, "by": true,
+	"is": true, "are": true, "be": true, "this": true, "that": true, "which": true, "only": true, "not": true,
+	"when": true, "each": true, "per": true, "yet": true, "come": true, "added": true, "applied": true,
+	"renewed": true, "rule": true, "rules": true, "statutory": true, "income": true, "year": true, "tax": true,
+}
+
+// englishWord returns the first English word of s, or "" if it has none.
+func englishWord(s string) string {
+	for _, w := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) }) {
+		if englishWords[w] {
+			return w
+		}
+	}
+	return ""
+}
+
+func TestEnglishWord(t *testing.T) {
+	for s, want := range map[string]string{
+		"Tax rules for dependents":                        "tax",
+		"Loi 2022-1158 art. 12: cap applied to indices":   "applied",
+		"Notice 2044, income year 2025":                   "income",
+		"Loi 89-462 art. 22":                              "",
+		"RENT-SPEC-003 (règle produit, sans base légale)": "",
+		"Loi 89-462 art. 3-2 : le locataire a dix jours":  "",
+	} {
+		if got := englishWord(s); got != want {
+			t.Errorf("englishWord(%q) = %q, want %q", s, got, want)
+		}
+	}
+}
+
+// TestFixtureSourcesInFrench checks that no legal parameter source, shown to
+// the owner on the parameters page, reads as English (#409): every
+// user-facing text is in French. See englishWords for what it can catch.
+func TestFixtureSourcesInFrench(t *testing.T) {
+	for _, f := range fixtureFiles(t) {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		set, err := params.Load(bytes.NewReader(raw))
+		if err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		for _, e := range set.Entries() {
+			if w := englishWord(e.Source); w != "" {
+				t.Errorf("%s %s %s: English word %q in source %q", filepath.Base(f), e.Key, e.EffectiveFrom, w, e.Source)
 			}
 		}
 	}
