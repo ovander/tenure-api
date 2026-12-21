@@ -90,9 +90,9 @@ func seedBlocks(t *testing.T) []seedBlock {
 	return out
 }
 
-// sourceUpdate is a migration line that rewrites a seeded source text or link,
-// such as the French translation of 000052 (#409) or the links of 000053
-// (#411).
+// sourceUpdate is a migration line that rewrites a seeded source text, such as
+// the French translation of 000052 (#409). A link update is scoped to one row
+// instead (scopedLinkUpdate, 000053).
 var sourceUpdate = regexp.MustCompile(`^UPDATE legal_params SET (source|source_url) = ('(?:[^']|'')*') WHERE (source|source_url) = ('(?:[^']|'')*');$`)
 
 // seededInserts replays the migrations in order: each one's seed block adds
@@ -120,6 +120,16 @@ func seededInserts(t *testing.T) map[string]int {
 			up = up[:k]
 		}
 		for _, l := range strings.Split(up, "\n") {
+			if m := scopedLinkUpdate.FindStringSubmatch(l); m != nil {
+				row, from, to := "VALUES ("+m[2]+", "+m[3]+", ", ", "+m[4]+");", ", "+m[1]+");"
+				for line, n := range seeded {
+					if strings.Contains(line, row) && strings.HasSuffix(line, from) {
+						delete(seeded, line)
+						seeded[strings.TrimSuffix(line, from)+to] += n
+					}
+				}
+				continue
+			}
 			m := sourceUpdate.FindStringSubmatch(l)
 			if m == nil || m[1] != m[3] {
 				continue
@@ -318,6 +328,29 @@ func TestFixtureSourceURLsVerified(t *testing.T) {
 		for _, e := range set.Entries() {
 			if e.SourceURL != "" && !verifiedSourceURLs[e.SourceURL] {
 				t.Errorf("%s %s %s: link not verified: %s", filepath.Base(f), e.Key, e.EffectiveFrom, e.SourceURL)
+			}
+		}
+	}
+}
+
+// scopedLinkUpdate is a link update scoped to one seeded row.
+var scopedLinkUpdate = regexp.MustCompile(`^UPDATE legal_params SET source_url = ('(?:[^']|'')*') WHERE key = ('(?:[^']|'')*') AND effective_from = ('[0-9-]+') AND source_url = ('(?:[^']|'')*') AND created_by = 'migration';$`)
+
+// TestSourceURLUpdatesScoped checks that a migration rewriting legal parameter
+// links touches only the rows it seeded, in both directions: each update names
+// the key, the date and created_by = 'migration', so a row an administrator
+// added (PUT /params) is never changed, and a down migration restores exactly
+// the rows its up migration changed (Graphify, #412).
+func TestSourceURLUpdatesScoped(t *testing.T) {
+	entries, err := FS.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		raw, _ := FS.ReadFile(e.Name())
+		for _, l := range strings.Split(string(raw), "\n") {
+			if strings.HasPrefix(l, "UPDATE legal_params SET source_url") && !scopedLinkUpdate.MatchString(l) {
+				t.Errorf("%s: link update not scoped to a seeded row: %s", e.Name(), l)
 			}
 		}
 	}
