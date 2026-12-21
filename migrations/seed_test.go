@@ -345,8 +345,13 @@ var paramsUpdate = regexp.MustCompile(`(?i)\bupdate\s+legal_params\b`)
 // seeded row (scopedLinkUpdate) or a source text rewrite (sourceUpdate on the
 // source column alone), written on one line in the canonical form.
 func unrecognizedParamsUpdates(sql string) []string {
-	var bad []string
-	lines := strings.Split(sql, "\n")
+	var bad, lines []string
+	for _, l := range strings.Split(sql, "\n") {
+		if !strings.HasPrefix(strings.TrimSpace(l), "--") { // a comment line runs nothing
+			lines = append(lines, l)
+		}
+	}
+	sql = strings.Join(lines, "\n")
 	onOneLine := 0
 	for _, l := range lines {
 		onOneLine += len(paramsUpdate.FindAllString(l, -1))
@@ -385,6 +390,8 @@ func TestUnrecognizedParamsUpdates(t *testing.T) {
 		{"UPDATE\nlegal_params SET source = 'a' WHERE source = 'b';", 1},
 		{"UPDATE legal_params SET value = 1 WHERE key = 'k';", 1},
 		{"SELECT 1 FROM legal_params;", 0},
+		{"-- UPDATE legal_params is scoped to migration rows", 0},
+		{"  -- update\nlegal_params comment", 0},
 	} {
 		if got := unrecognizedParamsUpdates(tc.sql); len(got) != tc.bad {
 			t.Errorf("%q: %d unrecognized, want %d: %q", tc.sql, len(got), tc.bad, got)
