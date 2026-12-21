@@ -336,9 +336,12 @@ func TestFixtureSourceURLsVerified(t *testing.T) {
 // scopedLinkUpdate is a link update scoped to one seeded row.
 var scopedLinkUpdate = regexp.MustCompile(`^UPDATE legal_params SET source_url = ('(?:[^']|'')*') WHERE key = ('(?:[^']|'')*') AND effective_from = ('[0-9-]+') AND source_url = ('(?:[^']|'')*') AND created_by = 'migration';$`)
 
-// paramsUpdate is any UPDATE of legal_params, in any case or spacing, even
-// split over lines: Postgres runs them all, so the replay must know them all.
-var paramsUpdate = regexp.MustCompile(`(?i)\bupdate\s+legal_params\b`)
+// paramsUpdate is any UPDATE of legal_params, in any case or spacing, with a
+// block comment, a schema or quotes around the name, even split over lines:
+// Postgres runs them all, so the replay must know them all. Dynamic SQL in a
+// DO block is beyond a lexical check; the integration suite compares the
+// migrated sources and links with the fixtures (TestSeededParamsMatchFixtureSources).
+var paramsUpdate = regexp.MustCompile(`(?i)\bupdate(?:\s|/\*.*?\*/)+(?:"?public"?\s*\.\s*)?"?legal_params\b`)
 
 // unrecognizedParamsUpdates returns the UPDATEs of legal_params in a migration
 // that seededInserts cannot replay: anything but a link update scoped to one
@@ -391,6 +394,9 @@ func TestUnrecognizedParamsUpdates(t *testing.T) {
 		{"UPDATE legal_params SET value = 1 WHERE key = 'k';", 1},
 		{"SELECT 1 FROM legal_params;", 0},
 		{"-- UPDATE legal_params is scoped to migration rows", 0},
+		{"UPDATE /* c */ legal_params SET value = 1 WHERE key = 'k';", 1},
+		{"UPDATE public.legal_params SET source = 'a' WHERE source = 'b';", 1},
+		{"UPDATE \"legal_params\" SET source = 'a' WHERE source = 'b';", 1},
 		{"  -- update\nlegal_params comment", 0},
 	} {
 		if got := unrecognizedParamsUpdates(tc.sql); len(got) != tc.bad {
