@@ -318,7 +318,23 @@ var verifiedSourceURLs = map[string]bool{
 var managementRule = regexp.MustCompile(`(?i)sans base légale`)
 
 // citesLaw reports whether a source names a legal text a link could open.
-var citesLaw = regexp.MustCompile(`(?i)\b(loi|code|décret|cgi|art\.|bofip|notice|formulaire)\b`)
+// "art." ends on a dot, where \b cannot follow: it is matched apart (Graphify, #416).
+var citesLaw = regexp.MustCompile(`(?i)\b(loi|code|décret|cgi|bofip|notice|formulaire)\b|\bart\.`)
+
+func TestCitesLaw(t *testing.T) {
+	for src, want := range map[string]bool{
+		"règle de gestion, sans base légale":                 false,
+		"valeur par défaut sans base légale ; art. 24 V":     true,
+		"loi 89-462 art. 24 V":                               true,
+		"Code civil art. 2303":                               true,
+		"RENT-SPEC-013 : règle de gestion, sans base légale": false,
+		"partenaire, sans base légale":                       false,
+	} {
+		if got := citesLaw.MatchString(src); got != want {
+			t.Errorf("citesLaw(%q) = %v", src, got)
+		}
+	}
+}
 
 // TestManagementRulesHaveNoLink checks that a parameter whose source is a
 // management rule without a legal basis carries no link: a link to a law it
