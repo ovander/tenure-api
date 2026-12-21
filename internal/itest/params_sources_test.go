@@ -6,7 +6,7 @@ import "testing"
 
 // TestSeededParamsMatchFixtureSources checks that, after the migrations, every
 // legal parameter of the fixtures carries the fixture's source text and link:
-// the French translation of 000052 (#409) and the links of 000053 (#411)
+// the French translation of 000052 (#409) and the links of 000053 (#411) and 000054 (#415)
 // reach the rows seeded before them.
 func TestSeededParamsMatchFixtureSources(t *testing.T) {
 	rows, err := env.super.Query(`SELECT key, effective_from::text, source, source_url FROM legal_params WHERE created_by = 'migration'`)

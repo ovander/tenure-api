@@ -313,6 +313,51 @@ var verifiedSourceURLs = map[string]bool{
 	"https://www.impots.gouv.fr/sites/default/files/formulaires/2044/2026/2044_5483.pdf": true,
 }
 
+// managementRule is a source that names only a product rule (RENT-SPEC,
+// RENT-FE, an open question) and says it has no legal basis.
+var managementRule = regexp.MustCompile(`(?i)sans base légale`)
+
+// citesLaw reports whether a source names a legal text a link could open.
+// "art." ends on a dot, where \b cannot follow: it is matched apart (Graphify, #416).
+var citesLaw = regexp.MustCompile(`(?i)\b(loi|code|décret|cgi|bofip|notice|formulaire)\b|\bart\.`)
+
+func TestCitesLaw(t *testing.T) {
+	for src, want := range map[string]bool{
+		"règle de gestion, sans base légale":                 false,
+		"valeur par défaut sans base légale ; art. 24 V":     true,
+		"loi 89-462 art. 24 V":                               true,
+		"Code civil art. 2303":                               true,
+		"RENT-SPEC-013 : règle de gestion, sans base légale": false,
+		"partenaire, sans base légale":                       false,
+	} {
+		if got := citesLaw.MatchString(src); got != want {
+			t.Errorf("citesLaw(%q) = %v", src, got)
+		}
+	}
+}
+
+// TestManagementRulesHaveNoLink checks that a parameter whose source is a
+// management rule without a legal basis carries no link: a link to a law it
+// does not apply misleads the owner (ANO-12, #415). A source that also cites a
+// legal text (recovery.plan: loi 89-462 art. 24 V) may keep its link.
+func TestManagementRulesHaveNoLink(t *testing.T) {
+	for _, f := range fixtureFiles(t) {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		set, err := params.Load(bytes.NewReader(raw))
+		if err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		for _, e := range set.Entries() {
+			if e.SourceURL != "" && managementRule.MatchString(e.Source) && !citesLaw.MatchString(e.Source) {
+				t.Errorf("%s %s %s: management rule without a legal basis links to %s", filepath.Base(f), e.Key, e.EffectiveFrom, e.SourceURL)
+			}
+		}
+	}
+}
+
 // TestFixtureSourceURLsVerified checks that every legal parameter link is one
 // that opened the text it names (#411).
 func TestFixtureSourceURLsVerified(t *testing.T) {
