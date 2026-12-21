@@ -218,7 +218,7 @@
         "unmatched_alert_days": 10
       },
       "source": "RENT-SPEC-013 : une ligne bancaire non rapprochée après dix jours apparaît au tableau de bord ; règle de gestion, sans base légale",
-      "source_url": "https://www.legifrance.gouv.fr/loda/id/JORFTEXT000000509310/"
+      "source_url": ""
     },
     {
       "key": "overview.cockpit",
@@ -232,7 +232,7 @@
         "expiring_days": 60
       },
       "source": "RENT-FE-001 §4b, Q-139 : seuils du cockpit du mois (quittance attendue deux heures après le paiement, relevé de moins de 35 jours, retard dès le lendemain de l’échéance, traitements en échec sur sept jours, régularisation 120 jours après la fin de l’exercice, diagnostics et dépôts surveillés 60 jours à l’avance) ; règle de gestion, sans base légale, validée par le propriétaire le 2026-11-28",
-      "source_url": "https://www.legifrance.gouv.fr/loda/id/JORFTEXT000000509310/"
+      "source_url": ""
     },
     {
       "key": "overview.setup",
@@ -241,7 +241,7 @@
         "draft_start_days": 30
       },
       "source": "RENT-FE-001 §4c, Q-140 : un bail en brouillon bloqué apparaît au cockpit trente jours avant son début ; règle de gestion, sans base légale, validée par le propriétaire le 2026-11-28",
-      "source_url": "https://www.legifrance.gouv.fr/loda/id/JORFTEXT000000509310/"
+      "source_url": ""
     },
     {
       "key": "listing",
@@ -274,7 +274,7 @@
         "min_name_length": 3
       },
       "source": "RENT-SPEC-013 : rapprochement des virements (montant et référence du locataire, puis montant et période ; allocations logement CAF/MSA versées au bailleur) ; règles de gestion, sans base légale",
-      "source_url": "https://www.legifrance.gouv.fr/loda/id/JORFTEXT000000509310/"
+      "source_url": ""
     },
     {
       "key": "bank.charges",
@@ -283,7 +283,7 @@
         "window_days": 45
       },
       "source": "RENT-SPEC-013 : sorties bancaires rapprochées des charges (appels du syndic, taxe foncière, assurance, artisans) ; délai entre la charge et son paiement, règle de gestion sans base légale",
-      "source_url": "https://www.legifrance.gouv.fr/loda/id/JORFTEXT000000509310/"
+      "source_url": ""
     },
     {
       "key": "ledger.chart",
@@ -412,7 +412,7 @@
         ]
       },
       "source": "RENT-SPEC-016 : ancienneté des impayés à 30, 60 et 90 jours après l’échéance ; règle de gestion, sans base légale",
-      "source_url": "https://www.legifrance.gouv.fr/loda/id/JORFTEXT000000509310/"
+      "source_url": ""
     },
     {
       "key": "ledger.capitalised",
