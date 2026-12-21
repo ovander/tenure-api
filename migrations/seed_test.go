@@ -217,13 +217,47 @@ func TestDownDeletesOnlyItsSeed(t *testing.T) {
 	}
 }
 
+// englishWords are common English words that a French source text never
+// contains: function words first, then the words of the English sources
+// translated in #409. A heuristic, not a language detector: it catches an
+// English sentence, not a single English term among French ones.
+var englishWords = map[string]bool{
+	"a":   false, // also French (« il a »)
+	"the": true, "and": true, "of": true, "for": true, "with": true, "to": true, "from": true, "by": true,
+	"is": true, "are": true, "be": true, "this": true, "that": true, "which": true, "only": true, "not": true,
+	"when": true, "each": true, "per": true, "yet": true, "come": true, "added": true, "applied": true,
+	"renewed": true, "rule": true, "rules": true, "statutory": true, "income": true, "year": true, "tax": true,
+}
+
+// englishWord returns the first English word of s, or "" if it has none.
+func englishWord(s string) string {
+	for _, w := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) }) {
+		if englishWords[w] {
+			return w
+		}
+	}
+	return ""
+}
+
+func TestEnglishWord(t *testing.T) {
+	for s, want := range map[string]string{
+		"Tax rules for dependents":                        "tax",
+		"Loi 2022-1158 art. 12: cap applied to indices":   "applied",
+		"Notice 2044, income year 2025":                   "income",
+		"Loi 89-462 art. 22":                              "",
+		"RENT-SPEC-003 (règle produit, sans base légale)": "",
+		"Loi 89-462 art. 3-2 : le locataire a dix jours":  "",
+	} {
+		if got := englishWord(s); got != want {
+			t.Errorf("englishWord(%q) = %q, want %q", s, got, want)
+		}
+	}
+}
+
 // TestFixtureSourcesInFrench checks that no legal parameter source, shown to
-// the owner on the parameters page, is written in English (#409): every
-// user-facing text is in French.
+// the owner on the parameters page, reads as English (#409): every
+// user-facing text is in French. See englishWords for what it can catch.
 func TestFixtureSourcesInFrench(t *testing.T) {
-	english := map[string]bool{"and": true, "the": true, "only": true, "not": true, "per": true, "when": true,
-		"each": true, "come": true, "added": true, "applied": true, "renewed": true, "rule": true, "statutory": true,
-		"income": true, "year": true, "yet": true}
 	files, _ := filepath.Glob(filepath.Join("..", "testdata", "params", "*.json"))
 	for _, f := range files {
 		raw, err := os.ReadFile(f)
@@ -235,11 +269,8 @@ func TestFixtureSourcesInFrench(t *testing.T) {
 			t.Fatalf("%s: %v", f, err)
 		}
 		for _, e := range set.Entries() {
-			for _, w := range strings.FieldsFunc(strings.ToLower(e.Source), func(r rune) bool { return !unicode.IsLetter(r) }) {
-				if english[w] {
-					t.Errorf("%s %s %s: English word %q in source %q", filepath.Base(f), e.Key, e.EffectiveFrom, w, e.Source)
-					break
-				}
+			if w := englishWord(e.Source); w != "" {
+				t.Errorf("%s %s %s: English word %q in source %q", filepath.Base(f), e.Key, e.EffectiveFrom, w, e.Source)
 			}
 		}
 	}
