@@ -25,17 +25,24 @@ const (
 
 func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 
-// fixtureInserts renders one INSERT per fixture entry, in a stable order, so
-// the migrations seed exactly what the calculation tests use.
-func fixtureInserts(t *testing.T) []string {
+// fixtureFiles returns the legal parameter fixtures in order, and fails the
+// test when there is none rather than letting it check nothing.
+func fixtureFiles(t *testing.T) []string {
 	t.Helper()
 	files, err := filepath.Glob(filepath.Join("..", "testdata", "params", "*.json"))
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no fixtures: %v", err)
 	}
 	sort.Strings(files)
+	return files
+}
+
+// fixtureInserts renders one INSERT per fixture entry, in a stable order, so
+// the migrations seed exactly what the calculation tests use.
+func fixtureInserts(t *testing.T) []string {
+	t.Helper()
 	var out []string
-	for _, f := range files {
+	for _, f := range fixtureFiles(t) {
 		raw, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
@@ -258,8 +265,7 @@ func TestEnglishWord(t *testing.T) {
 // the owner on the parameters page, reads as English (#409): every
 // user-facing text is in French. See englishWords for what it can catch.
 func TestFixtureSourcesInFrench(t *testing.T) {
-	files, _ := filepath.Glob(filepath.Join("..", "testdata", "params", "*.json"))
-	for _, f := range files {
+	for _, f := range fixtureFiles(t) {
 		raw, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
