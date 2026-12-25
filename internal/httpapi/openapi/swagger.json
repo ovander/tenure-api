@@ -8928,6 +8928,15 @@
                         "in": "query"
                     },
                     {
+                        "enum": [
+                            "job"
+                        ],
+                        "type": "string",
+                        "description": "job: the latest run of each job, dry runs left out (#421)",
+                        "name": "latest",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
                         "description": "owner scope",
                         "name": "X-Owner-Scope",

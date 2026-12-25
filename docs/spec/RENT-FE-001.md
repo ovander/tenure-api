@@ -121,7 +121,7 @@ step and anomaly included, read only (the actions open the screens, which are re
 them; decided 2026-11-28, Q-139). An SCI's scope has the same
 cockpit; its steps cover its own leases.
 
-**Below the cockpit.** The next dates (90 days, S16) and the last job runs stay, as today.
+**Below the cockpit.** The next dates (90 days, S16) and the last job runs stay. The last job runs list the latest run of each job (`GET /jobs/runs?latest=job`, #421), so a daily or weekly job, a failed one above all, stays listed until its next run whatever the hourly receipts do.
 
 **Not in this cockpit:** the getting-started checklist and the « next step » cards of the asset
 and lease hubs (§4c); and no e-mail summary of it (decided 2026-11-28, Q-140).
@@ -249,6 +249,7 @@ The app is a Vue 3 + TypeScript 6 single-page PWA built with Vite 8 in its own r
 | 2026-11-01 | 1.0 | FE-OD-01 to 03 decided (tabs, inline pdf.js viewer, tablet-only in phase 1); baseline for the phase 1 implementation plan |
 | 2026-11-01 | 1.1 | Login through tenure's Backend-for-Frontend: no OIDC client or token in the app, session cookie and CSRF token |
 | 2026-11-05 | 1.2 | Phase 2 CSP: `img-src` adds `blob:` and the bucket host for inventory photos (RENT-INV-001, INV-OD-12) |
+| 2026-12-25 | 1.11 | S01's last job runs: the latest run of each job (§4b, #421) |
 | 2026-11-30 | 1.10 | S22 candidate files under the asset hub (RENT-SPEC-023 slice 2, Q-145) |
 | 2026-11-29 | 1.9 | S21 asset photos and listing, the reletting steps on a vacant asset (RENT-SPEC-023, Q-144) |
 | 2026-11-29 | 1.8 | The deposit's receipt (Q-143): S07 « Encaisser le dépôt », the deposit received shown apart from the lease's amount, cockpit `deposit_not_received` |
