@@ -33,6 +33,24 @@ func (Repository) ListRuns(ctx context.Context, offset, limit int) ([]Run, int, 
 	return runs, int(total), err
 }
 
+// LatestRuns returns a page of the latest run of each job, latest first, and
+// the number of jobs (#421). A dry run records nothing: it is never a job's
+// latest run.
+func (Repository) LatestRuns(ctx context.Context, offset, limit int) ([]Run, int, error) {
+	tx, err := db.Tx(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	latest := tx.Model(&Run{}).Select("DISTINCT ON (job) *").Where("NOT dry_run").Order("job, started_at DESC, id")
+	var total int64
+	if err := tx.Model(&Run{}).Where("NOT dry_run").Distinct("job").Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	var runs []Run
+	err = tx.Table("(?) AS latest", latest).Order("started_at DESC, id").Offset(offset).Limit(limit).Find(&runs).Error
+	return runs, int(total), err
+}
+
 // GetRun returns one run visible in the caller's scope.
 func (Repository) GetRun(ctx context.Context, id uuid.UUID) (Run, error) {
 	tx, err := db.Tx(ctx)
@@ -122,6 +140,7 @@ func (h Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 //	@Produce	json
 //	@Param		page			query		int		false	"page, from 1"
 //	@Param		size			query		int		false	"page size, 1 to 100"
+//	@Param		latest			query		string	false	"job: the latest run of each job, dry runs left out (#421)"	Enums(job)
 //	@Param		X-Owner-Scope	header		string	false	"owner scope"
 //	@Success	200				{object}	httpx.List[Run]
 //	@Failure	400,401			{object}	problem.Body
@@ -132,12 +151,21 @@ func (h Handler) ListRuns(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	list := Repository{}.ListRuns
+	switch r.URL.Query().Get("latest") {
+	case "":
+	case "job":
+		list = Repository{}.LatestRuns
+	default:
+		problem.Write(w, r, problem.BadRequest, httpx.Lang(r), "latest invalide (job)", nil)
+		return
+	}
 	p, _ := auth.FromContext(r.Context())
 	var runs []Run
 	var total int
 	err := h.DB.InScope(r.Context(), p.DBScope(httpx.RequestID(r)), func(ctx context.Context) error {
 		var err error
-		runs, total, err = Repository{}.ListRuns(ctx, pg.Offset(), pg.Size)
+		runs, total, err = list(ctx, pg.Offset(), pg.Size)
 		return err
 	})
 	var active *uuid.UUID
